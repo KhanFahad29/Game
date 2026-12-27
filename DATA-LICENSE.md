@@ -24,7 +24,7 @@ Three.js is MIT-licensed; see `dist/vendor/THREE-LICENSE.txt`. https://threejs.o
 
 ## Original visual and audio assets
 
-`dist/assets/punjab-facades.webp`, `dist/assets/punjab-facades-2.webp` and `dist/assets/punjab-street-facades.webp` are original generated architectural texture atlases depicting illustrative local styles, not photographic records of actual individual buildings or businesses. `dist/assets/punjab-trees.webp` is an original generated vegetation texture atlas. Vehicle and environment geometry and the procedural engine/horn sounds are original game assets.
+`dist/assets/punjab-facades.webp`, `dist/assets/punjab-facades-2.webp` and `dist/assets/punjab-street-facades.webp` are original generated architectural texture atlases depicting illustrative local styles, not photographic records of actual individual buildings or businesses. `dist/assets/punjab-trees.webp` is an original generated vegetation texture atlas. `dist/assets/punjab-wall-materials.webp` is an original generated photoreal-style surface material atlas. Street produce carts, planters, utility cabinets and bollards are illustrative gameplay scenery rather than a surveyed inventory. Vehicle and environment geometry and the procedural engine/horn sounds are original game assets.
 
 ## Airport extension
 

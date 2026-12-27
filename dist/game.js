@@ -6,6 +6,8 @@ import {cityBus,airportGeo,airportRoads,buildAirport} from './transport.js';
 import {Operations,TANKS,FUEL_PRICE} from './operations.js';
 import {makeServices} from './services.js';
 import {makePedestrian,animatePedestrian} from './people.js';
+import {createStreetscape} from './streetscape.js';
+import {batchStaticMeshes} from './mesh-batch.js';
 import {buildLandmarks,createVegetation,motorcycle,createSignals,createMotionFX} from './citydetail.js';
 const $=id=>document.getElementById(id), clamp=(x,a,b)=>Math.max(a,Math.min(b,x)), TAU=Math.PI*2;
 const data=await fetch('./city.json').then(r=>{if(!r.ok)throw Error('Map unavailable');return r.json()}).catch(e=>{$('loadingText').textContent='Could not load the city map. Please reload.';throw e});
@@ -96,10 +98,14 @@ function insidePoly(x,z,poly){let c=false;for(let i=0,j=poly.length-1;i<poly.len
 const trees=[];for(const [type,name,p] of data.landuse||[]){if(type!=='park'||p.length<3)continue;let minX=Math.min(...p.map(a=>a[0])),maxX=Math.max(...p.map(a=>a[0])),minZ=Math.min(...p.map(a=>a[1])),maxZ=Math.max(...p.map(a=>a[1]));let N=Math.min(160,Math.ceil((maxX-minX)*(maxZ-minZ)/210));for(let i=0;i<N;i++){let x=minX+rand()*(maxX-minX),z=minZ+rand()*(maxZ-minZ);if(insidePoly(x,z,p))trees.push({x,z,h:3.5+rand()*4})}}
 // Fill park and roadside gaps with locally appropriate tree species while keeping the road and actual footprints clear.
 const treeGrid=new Map(),treeKey=(x,z)=>Math.floor(x/6)+','+Math.floor(z/6);
-function addTree(x,z,h){const k=treeKey(x,z);if(treeGrid.has(k)||realWorld.staticCollision(x,z))return;let n=nearest(x,z,0);if(n&&n.d<n.s.half+1.05)return;if(Math.hypot(x-marks[0][1],z-marks[0][2])<15)return;treeGrid.set(k,true);trees.push({x,z,h});}
+function addTree(x,z,h){const k=treeKey(x,z);if(treeGrid.has(k)||realWorld.staticCollision(x,z))return;let n=nearest(x,z,0);if(n&&n.d<n.s.half+1.05)return;if(Math.hypot(x-marks[0][1],z-marks[0][2])<15)return;const t={x,z,h,r:Math.max(.16,Math.min(.27,h*.034))};treeGrid.set(k,t);trees.push(t);}
 const parkTrees=trees.splice(0);for(let t of parkTrees)addTree(t.x,t.z,t.h);
 for(let i=0;i<segments.length;i+=3){let s=segments[i];if(s.kind<2||s.len<7||rand()<.16)continue;for(let t=6;t<s.len-4;t+=23){let side=rand()<.5?-1:1;let x=s.ax+s.dx*t-s.dz*side*(s.half+2.15),z=s.az+s.dz*t+s.dx*side*(s.half+2.15);addTree(x,z,4.6+rand()*4);}}
 const vegetation=await createVegetation(scene,trees);
+function nearbyTrees(x,z){const result=[],ix=Math.floor(x/6),iz=Math.floor(z/6);for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++){const t=treeGrid.get((ix+u)+','+(iz+v));if(t)result.push(t)}return result;}
+function treeBox(b){return nearbyTrees(b.x,b.z).some(t=>circleHitsBody(t.x,t.z,t.r,b));}
+function treePoint(x,z,y=0){return nearbyTrees(x,z).some(t=>y<t.h*.55&&Math.hypot(t.x-x,t.z-z)<t.r+.12);}
+
 const lampMat=new THREE.MeshStandardMaterial({color:0x777e76,metalness:.45,roughness:.6}),lightMat=new THREE.MeshStandardMaterial({color:0xdfdecf,emissive:0x595342,emissiveIntensity:.12});
 const poles=[];for(let s of segments){if(s.kind<3||s.len<18)continue;for(let t=12;t<s.len-4;t+=42){let side=rand()<.5?1:-1;poles.push({x:s.ax+s.dx*t-s.dz*side*(s.half+.8),z:s.az+s.dz*t+s.dx*side*(s.half+.8),a:Math.atan2(s.dz,s.dx),side,dx:-s.dz*side,dz:s.dx*side})}}
 instanced(new THREE.CylinderGeometry(.065,.085,1,6),lampMat,poles,(o,b)=>{o.position.set(b.x,3.5,b.z);o.scale.set(1,7,1)});instanced(boxgeo,lampMat,poles,(o,b)=>{o.position.set(b.x-b.dx*.48,6.94,b.z-b.dz*.48);o.rotation.y=Math.atan2(b.dx,b.dz);o.scale.set(.08,.07,1.04)});instanced(boxgeo,lightMat,poles,(o,b)=>{o.position.set(b.x-b.dx*.95,6.92,b.z-b.dz*.95);o.rotation.y=Math.atan2(b.dx,b.dz);o.scale.set(.24,.12,.52)});
@@ -118,13 +124,15 @@ let glowTick=0;function updateStreetLighting(x,z,dt){glowTick+=dt;if(glowTick<.3
 
 function meshBox(parent,w,h,d,x,y,z,mat,cast=true){let m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=cast;m.receiveShadow=true;parent.add(m);return m}
 const landmarks=buildLandmarks(scene,marks,nearest),signals=createSignals(scene,graph),motionFX=createMotionFX(scene);
+const streetProps=createStreetscape(scene,segments,nearest,b=>footprintPhysics.box(b)||landmarks.collisionBox(b)||airport.collisionBox?.(b)||treeBox(b)||Math.hypot(b.x-marks[0][1],b.z-marks[0][2])<18,[...marks.filter(p=>p[3]==='Market'||p[3]==='Old City').map(p=>[p[1],p[2]]),...precisePlaces.filter(p=>p[3]==='Market').map(p=>[p[1],p[2]])]);
+
 const tireMat=new THREE.MeshStandardMaterial({color:0x202326,roughness:.98}),glassMat=new THREE.MeshPhysicalMaterial({color:0x536c7a,roughness:.2,metalness:.55,clearcoat:1}),rimMat=new THREE.MeshStandardMaterial({color:0xaeb9bc,metalness:.7,roughness:.3}),bumperMat=new THREE.MeshStandardMaterial({color:0x30373a,roughness:.6});
 function makeRickshaw(){
  let group=new THREE.Group();group.scale.setScalar(.92);let green=new THREE.MeshStandardMaterial({color:0x267249,roughness:.6}),yellow=new THREE.MeshStandardMaterial({color:0xe6b22d,roughness:.6}),black=new THREE.MeshStandardMaterial({color:0x27322b,roughness:.85});
  meshBox(group,1.47,.60,2.55,0,.62,.15,green);meshBox(group,1.55,.23,1.72,0,1.84,.35,yellow);meshBox(group,1.26,.72,.13,0,1.30,-.82,glassMat);meshBox(group,1.4,.65,.12,0,1.30,1.38,green);
  for(let x of [-.70,.70])for(let z of [-.72,1.15])meshBox(group,.075,.86,.08,x,1.37,z,black);
  for(let [x,z] of [[-.73,.90],[.73,.90],[0,-1.08]]){let w=new THREE.Mesh(new THREE.CylinderGeometry(.32,.32,.17,15),tireMat);w.rotation.z=Math.PI/2;w.position.set(x,.32,z);group.add(w)}
- meshBox(group,.45,.20,.12,0,.75,-1.18,new THREE.MeshStandardMaterial({color:0xd8e0d7,emissive:0x4e593a,emissiveIntensity:.2}));for(let x of [-.52,.52])meshBox(group,.19,.13,.08,x,.75,1.47,new THREE.MeshStandardMaterial({color:0x9c2525}));return group
+ meshBox(group,.45,.20,.12,0,.75,-1.18,new THREE.MeshStandardMaterial({color:0xd8e0d7,emissive:0x4e593a,emissiveIntensity:.2}));for(let x of [-.52,.52])meshBox(group,.19,.13,.08,x,.75,1.47,new THREE.MeshStandardMaterial({color:0x9c2525}));batchStaticMeshes(group);return group
 }
 const player=new THREE.Group();scene.add(player);
 const vehicleModels={car:realisticCar(0xcbd1d7,true),bike:motorcycle(0x942e27),bus:cityBus(0x4a7356)};
@@ -235,7 +243,7 @@ function operationsTick(dt,distance){
 // Vehicle state never uses mesh-centre distance alone. Both cars and AI use full
 // oriented metre-scale hulls, swept poses and geographic building polygons.
 function trafficSize(t){return VEHICLE_SIZE[t.isBus?'bus':t.isBike?'bike':t.isRik?'rickshaw':'car'];}
-function staticVehicleBlocked(b){if(footprintPhysics.box(b))return true;if(landmarks.collisionBox(b)||airport.collisionBox?.(b))return true;
+function staticVehicleBlocked(b){if(streetProps.box(b)||treeBox(b)||footprintPhysics.box(b))return true;if(landmarks.collisionBox(b)||airport.collisionBox?.(b))return true;
  // Airports outside the extract have illustrated geometry and a separate collision function.
  for(let s of [-1,0,1])for(let q of [-1,0,1]){let x=b.x+b.fx*b.l*s+b.rx*b.w*q,z=b.z+b.fz*b.l*s+b.rz*b.w*q;if(airport.collision(x,z))return true;}
  return false;
@@ -311,7 +319,7 @@ function spawnPedestrian(p){
  for(let attempt=0;attempt<16;attempt++){
   let s=list[Math.floor(rand()*list.length)],t=Math.min(s.len-1,Math.max(1,rand()*s.len)),side=rand()<.5?-1:1;let off=s.half+.63+rand()*.4;
   let x=s.ax+s.dx*t-s.dz*side*off,z=s.az+s.dz*t+s.dx*side*off;
-  let n=nearest(x,z,0),dist=Math.hypot(x-focus().x,z-focus().z);if((n&&n.d<n.s.half+.1)||dist<7||dist>95||realWorld.staticCollision(x,z)||pedestrians.some(o=>o!==p&&o.mesh.visible&&Math.hypot(o.mesh.position.x-x,o.mesh.position.z-z)<1.35))continue;
+  let n=nearest(x,z,0),dist=Math.hypot(x-focus().x,z-focus().z);if((n&&n.d<n.s.half+.1)||dist<7||dist>95||realWorld.staticCollision(x,z)||streetProps.point(x,z)||treePoint(x,z)||pedestrians.some(o=>o!==p&&o.mesh.visible&&Math.hypot(o.mesh.position.x-x,o.mesh.position.z-z)<1.35))continue;
   p.mesh.position.set(x,.15,z);let dir=rand()<.5?1:-1;p.dx=s.dx*dir;p.dz=s.dz*dir;p.mesh.rotation.y=-Math.atan2(p.dx,-p.dz);p.mesh.visible=true;return
  }
  p.mesh.visible=false;
@@ -323,11 +331,11 @@ function walkPeople(dt){
   if(!p.mesh.visible||d>99){if(i%8===Math.floor(performance.now()/180)%8)spawnPedestrian(p);continue}
   if(d>(lowQuality?48:88)){p.mesh.visible=false;continue}
   let x=p.mesh.position.x+p.dx*p.pace*dt,z=p.mesh.position.z+p.dz*p.pace*dt,nd=nearest(x,z,0),walkingNow=!p.standing&&d>2.3&&Math.hypot(x-car.x,z-car.z)>2.1;
-  if(walkingNow){if(realWorld.collision(x,z)||(nd&&nd.d<nd.s.half+.07)){p.dx=-p.dx;p.dz=-p.dz;p.mesh.rotation.y+=Math.PI}else{p.mesh.position.x=x;p.mesh.position.z=z}}
+  if(walkingNow){if(realWorld.collision(x,z)||streetProps.point(x,z)||treePoint(x,z)||(nd&&nd.d<nd.s.half+.07)){p.dx=-p.dx;p.dz=-p.dz;p.mesh.rotation.y+=Math.PI}else{p.mesh.position.x=x;p.mesh.position.z=z}}
   animatePedestrian(p,dt,walkingNow)
  }
 }
-function collision(x,z){return landmarks.collision(x,z)||airport.collision(x,z)||footprintPhysics.point(x,z);}
+function collision(x,z){return streetProps.point(x,z)||treePoint(x,z)||landmarks.collision(x,z)||airport.collision(x,z)||footprintPhysics.point(x,z);}
 function crash(impact){if(crashCooldown>0)return;crashCooldown=.75;car.health=clamp(car.health-Math.max(2,impact*.68),0,100);notify(car.health<=0?'Vehicle damaged — reset to repair':'Collision · Vehicle condition '+Math.round(car.health)+'%')}
 function update(dt){if(state!=='running'||flightActive)return;if(walking){walkUpdate(dt);return;}const oldTrip=car.trip;crashCooldown=Math.max(0,crashCooldown-dt);
  let n=nearest(car.x,car.z,0);let onRoad=n&&n.d<n.s.half+.65;let spec=vehicleSpec[vehicleType],max=onRoad?spec.max*(atmosphere.rain?.80:1):vehicleType==='bus'?8:13.5;let speed=car.speed;
@@ -360,7 +368,7 @@ function toggleFlight(){
  flightActive=true;car.speed=0;keys={};cameraInit=false;airport.startTour();$('flightBtn').textContent='EXIT FLIGHT';notify('Scenic takeoff tour · press F to return');
 }
 function cameraBlocked(x,y,z){
- if(footprintPhysics.point(x,z,y))return true;
+ if(footprintPhysics.point(x,z,y)||streetProps.point(x,z,y)||treePoint(x,z,y))return true;
  if(y<8&&landmarks.collision(x,z))return true;
  if(y<7&&airport.collision(x,z))return true;
  for(let t of traffic)if(t.visible&&y<trafficSize(t).height+.32&&pointInBody(body(t,trafficSize(t)),x,z,.24))return true;

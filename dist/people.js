@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
+import {batchStaticMeshes} from './mesh-batch.js';
 import {canvasTexture} from './realism.js';
 const std=(color,roughness=.95)=>new THREE.MeshStandardMaterial({color,roughness});
 const sphere=new THREE.SphereGeometry(1,14,10),cube=new THREE.BoxGeometry(1,1,1);
@@ -57,7 +58,7 @@ export function makePedestrian(scene,i){
    const k=pivot(l,0,-.315,0);part(k,pantsGeo,lower,0,-.04,0,.76,.76,.72);ell(k,shoes,0,-.335,-.040,.069,.052,.125);ell(k,sole,0,-.361,-.044,.071,.021,.126);legs.push(l);knees.push(k);
  }
  if(i%7===3){let bag=part(body,cube,std(0x755337),.19,.78,.12,.18,.25,.13);let strap=part(body,cube,std(0x56402d),.10,1.03,.12,.032,.50,.025);strap.rotation.z=.3;}
- scene.add(root);return{mesh:root,body,arms,legs,knees,elbows,head,phase:i*2.31,pace:.80+(i%5)*.10,standing:i%7===0};
+ batchStaticMeshes(root);scene.add(root);return{mesh:root,body,arms,legs,knees,elbows,head,phase:i*2.31,pace:.80+(i%5)*.10,standing:i%7===0};
 }
 export function animatePedestrian(p,dt,walking){
  const speed=walking?p.pace:0;p.phase+=dt*(3.2+speed*1.55);let amp=walking?.46:.025;

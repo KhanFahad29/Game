@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
+import {batchStaticMeshes} from './mesh-batch.js';
 import {canvasTexture} from './realism.js';
 import {vehicleContactShadow} from './realism.js';
 import {body as collisionBody,bodyOverlap,circleHitsBody,pointInBody} from './physics.js';
@@ -154,7 +155,7 @@ export function motorcycle(color=0x9e3328){
  const lamp=new THREE.MeshStandardMaterial({color:0xf3ecdc,emissive:0xfff1bf,emissiveIntensity:.45}),tail=new THREE.MeshStandardMaterial({color:0x9f2026,emissive:0xe82022,emissiveIntensity:.55});
  let light=cylinder(shell,chrome,0,.99,-.78,.119,.119,.13,18);light.rotation.x=Math.PI/2;ell(shell,lamp,0,.99,-.852,.107,.107,.023);box(shell,tail,0,.76,.90,.21,.093,.052);
  const plate=canvasTexture(128,48,(g,w,h)=>{g.fillStyle='#dce0cc';g.fillRect(0,0,w,h);g.fillStyle='#34513e';g.fillRect(0,0,22,h);g.fillStyle='#25352b';g.font='bold 19px Arial';g.textAlign='center';g.fillText('BWP',73,21);g.fillText('7412',73,41)});mesh(shell,new THREE.PlaneGeometry(.195,.075),new THREE.MeshStandardMaterial({map:plate,roughness:.8}),0,.63,.929);
- m.userData={wheels,headMat:lamp,tailMat:tail,shell};return m;
+ m.userData={wheels,headMat:lamp,tailMat:tail,shell};batchStaticMeshes(m);return m;
 }
 export function createSignals(scene,graph){
  // Signals are a simulated traffic-control layer, not an inventory of installed real-world signals.

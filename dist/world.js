@@ -33,6 +33,15 @@ const wallMats=Array.from({length:9},(_,i)=>new THREE.MeshStandardMaterial({map:
 const streetMats=Array.from({length:6},(_,i)=>new THREE.MeshStandardMaterial({map:wallTexture(i<3?i:3+i%2),roughness:.92,side:THREE.DoubleSide}));
 let streetAtlasReady=false;
 export async function loadFacadeAtlas(){
+ const materials=(async()=>{try{
+  const img=new Image();img.src='./assets/punjab-wall-materials.webp';await img.decode();
+  const w=img.naturalWidth/2,h=img.naturalHeight/2;
+  for(let i=0;i<4;i++){
+   const t=texture(512,512,g=>g.drawImage(img,(i%2)*w+3,Math.floor(i/2)*h+3,w-6,h-6,0,0,512,512));
+   const m=plainMats[i];m.map.dispose();m.map=t;m.bumpMap=t;m.bumpScale=i===2?.042:.026;m.needsUpdate=true;
+  }
+ }catch(e){console.warn('Wall material atlas unavailable; using procedural finish',e)}})();
+
  const streets=(async()=>{try{
   const img=new Image();img.src='./assets/punjab-street-facades.webp';await img.decode();
   const w=img.naturalWidth/3,h=img.naturalHeight/2;
@@ -48,7 +57,7 @@ export async function loadFacadeAtlas(){
  const img=new Image();img.src=url;await img.decode();let w=img.naturalWidth/2,h=img.naturalHeight/2;
  for(let i=0;i<positions.length;i++){const [x,y]=positions[i],idx=atlasIdx?5+i:i;const t=texture(512,512,g=>g.drawImage(img,x*w,y*h,w,h,0,0,512,512));wallMats[idx].map.dispose();wallMats[idx].map=t;wallMats[idx].bumpMap=t;wallMats[idx].bumpScale=.025;wallMats[idx].color.set([0xf3ead9,0xd9c2b0,0xcad0ce,0xeadeca,0xe9d5c3,0xe9ebd9,0xe3d4b9,0xe4ddd0,0xe0d5bc][idx]);wallMats[idx].needsUpdate=true;}
  }catch(e){console.warn('Phototexture unavailable; using procedural facades.',e);}}));
- await streets;
+ await Promise.all([streets,materials]);
 }
 const roofTex=texture(128,128,(g,w,h)=>{let r=randFor(319);g.fillStyle='#aa9f8a';g.fillRect(0,0,w,h);for(let i=0;i<2500;i++){g.fillStyle=r()>.5?'#64605016':'#ffffff13';g.fillRect(r()*w,r()*h,r()*4+1,1+r()*2)}g.strokeStyle='#80776c66';g.strokeRect(1,1,w-2,h-2)});
 const roofMat=new THREE.MeshStandardMaterial({map:roofTex,roughness:.95,side:THREE.DoubleSide});
@@ -106,7 +115,7 @@ export function buildWorldScene(scene,world,data,findRoad){
  function decode(k,row){let [ix,iz]=k.split(',').map(Number),poly=[];for(let j=2;j<row.length;j+=2)poly.push([row[j]/Q,row[j+1]/Q]);return{h:row[0]/10,style:row[1],p:poly,ix,iz}}
  function chunk(k){
   if(active.has(k)||!geoTiles[k])return;let [ix,iz]=k.split(',').map(Number),x0=ix*TILE,z0=iz*TILE,group=new THREE.Group();group.position.set(x0,0,z0);scene.add(group);
-  let walls=Array.from({length:19},()=>({v:[],uv:[]})),rv=[],ru=[],shadowV=[],shadowUV=[],sunV=[],sunColors=[],boxes=[],footprints=[],parapetV=[],parapetUV=[],baseV=[],baseUV=[],capV=[],capUV=[];
+  let walls=Array.from({length:19},()=>({v:[],uv:[],colors:[]})),rv=[],ru=[],shadowV=[],shadowUV=[],sunV=[],sunColors=[],boxes=[],footprints=[],parapetV=[],parapetUV=[],baseV=[],baseUV=[],capV=[],capUV=[];
   for(let row of geoTiles[k]){
    let {p,h,style}=decode(k,row),cx=p.reduce((s,v)=>s+v[0],0)/p.length,cz=p.reduce((s,v)=>s+v[1],0)/p.length;
    if(replacedFootprint(data.landmarks,x0+cx,z0+cz))continue;
@@ -121,12 +130,12 @@ export function buildWorldScene(scene,world,data,findRoad){
     const cell=front&&streetAtlasReady?frontStyle(style,h,variant):-1,photoreal=cell>=0;
     let w=walls[photoreal?13+cell:front?materialIndex:9+variant];
     // Whole storeys stay whole: no cropped doorways or vertically repeated balconies.
-    const U=photoreal?Math.max(1,Math.round(len/(cell<2?4.9:7.4))):front?Math.max(.65,Math.round(len/8.5)):len/5;
-    const V=photoreal?1:front?Math.max(1,Math.round(h/floorH)):h/5;
+    const U=photoreal?Math.max(1,Math.round(len/(cell<2?4.9:7.4))):front?Math.max(.65,Math.round(len/8.5)):len/(variant===2?3.8:4.8);
+    const V=photoreal?1:front?Math.max(1,Math.round(h/floorH)):h/(variant===2?3.8:4.8);
     if(nx*sunShadowDirection.x+nz*sunShadowDirection.y>.08)shadowStrip(sunV,sunColors,A,B,sunShadowDirection.x,sunShadowDirection.y,Math.min(h,18));
 
     let pts=[[A[0],-.25,A[1],0,0],[B[0],-.25,B[1],U,0],[B[0],h,B[1],U,V],[A[0],h,A[1],0,V]];
-    for(let t of [0,1,2,0,2,3]){let q=pts[t];w.v.push(q[0],q[1],q[2]);w.uv.push(q[3],q[4])}
+    for(let t of [0,1,2,0,2,3]){let q=pts[t];w.v.push(q[0],q[1],q[2]);w.uv.push(q[3],q[4]);const v=(.94+(variant-1.5)*.025)*(q[1]<1?.82:1);w.colors.push(v,v,v)}
     if(len>1.5&&h>2.6){
      // Physical sills and roof coping yield a real silhouette and baked contact shadows even without GPU shadows.
      let off=.17,AA=[A[0]+nx*off,A[1]+nz*off],BB=[B[0]+nx*off,B[1]+nz*off];
@@ -152,7 +161,7 @@ export function buildWorldScene(scene,world,data,findRoad){
    for(let t of roofTriangles(p)){for(let i of t){let [x,z]=p[i];rv.push(x,h,z);ru.push(x/8,z/8);}}
    boxes.push({cx,cz,h,maxX,minX,maxZ,minZ,style,p});
   }
-  for(let i=0;i<walls.length;i++){let w=walls[i];if(w.v.length){let m=new THREE.Mesh(wallGeometry(w.v,w.uv),i<9?wallMats[i]:i<13?plainMats[i-9]:streetMats[i-13]);m.receiveShadow=true;m.castShadow=true;group.add(m)}}
+  for(let i=0;i<walls.length;i++){let w=walls[i];if(w.v.length){let geo=wallGeometry(w.v,w.uv);geo.setAttribute('color',new THREE.Float32BufferAttribute(w.colors,3));let mat=i<9?wallMats[i]:i<13?plainMats[i-9]:streetMats[i-13];mat.vertexColors=true;let m=new THREE.Mesh(geo,mat);m.receiveShadow=true;m.castShadow=true;group.add(m)}}
   if(rv.length){let m=new THREE.Mesh(wallGeometry(rv,ru),roofMat);m.receiveShadow=true;m.castShadow=true;group.add(m)}
   if(parapetV.length){let m=new THREE.Mesh(wallGeometry(parapetV,parapetUV),concrete);m.receiveShadow=true;group.add(m)}
   if(capV.length){let m=new THREE.Mesh(wallGeometry(capV,capUV),concrete);m.receiveShadow=true;group.add(m)}

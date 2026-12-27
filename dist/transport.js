@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
+import {batchStaticMeshes} from './mesh-batch.js';
 import {canvasTexture,realisticCar} from './realism.js';
 const std=(c,r=.8,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
 const unitBox=new THREE.BoxGeometry(1,1,1),sphere=new THREE.SphereGeometry(1,16,12);
@@ -41,7 +42,7 @@ export function cityBus(color=0x456d4e){
  const lab=new THREE.MeshStandardMaterial({map:label,roughness:.8});for(let z of [-4.87,4.87]){let p=new THREE.Mesh(new THREE.PlaneGeometry(1.70,.42),lab);p.position.set(0,2.93,z);p.rotation.y=z<0?Math.PI:0;shell.add(p);}
  let wheels=[];for(let z of [-3.1,3.15])for(let s of [-1,1]){let steer=new THREE.Group(),spin=new THREE.Group();shell.add(steer);steer.position.set(s*1.215,.51,z);steer.add(spin);let w=cylinder(spin,rubber,0,0,0,.51,.25);w.rotation.z=Math.PI/2;let hub=cylinder(spin,chrome,s*.135,0,0,.30,.035);hub.rotation.z=Math.PI/2;wheels.push({steer,spin,front:z<0,radius:.51});}
  box(shell,white,0,3.29,.9,1.55,.20,2.13);
- g.userData={wheels,headMat:head,tailMat:tail,shell};return g;
+ g.userData={wheels,headMat:head,tailMat:tail,shell};batchStaticMeshes(g);return g;
 }
 export const airportGeo={center:[3685.7,5201.1],runwayA:[2287.9,5476.0],runwayB:[5079.8,4926.1],terminal:[3020,4970],arrival:[3020,4910]};
 export const airportRoads=[
