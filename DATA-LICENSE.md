@@ -1,0 +1,23 @@
+# Geographic data and third-party notices
+
+## OpenStreetMap
+Road network and relevant mapped points, land-use and railway information are derived from © OpenStreetMap contributors. The database is available under the Open Database License (ODbL) 1.0: https://opendatacommons.org/licenses/odbl/1-0/. Attribution and more information: https://www.openstreetmap.org/copyright.
+
+## Overture Maps Foundation – December 2026 release (2026-12-16.0)
+Building outlines/roofprints in `dist/world.dat` are derived from the Buildings theme (ODbL 1.0). Named public places in `dist/city.json` include data from the Places theme; source license information includes CDLA-Permissive 2.0, Apache 2.0 and CC0 1.0. OSM-derived information remains subject to the ODbL. The geographic database files are made available under the applicable original data licenses; the accompanying game renderer and art are separate from those databases.
+- Attribution: https://docs.overturemaps.org/attribution/
+- Licensing: https://docs.overturemaps.org/attribution/licensing/
+- Buildings: https://docs.overturemaps.org/guides/buildings/
+- Places: https://docs.overturemaps.org/guides/places/
+- CDLA-Permissive 2.0: https://cdla.dev/permissive-2-0/
+- Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
+- CC0: https://creativecommons.org/publicdomain/zero/1.0/
+
+The supplied extracted game databases are offline snapshots; they are not guaranteed to reflect real-time conditions. Approximate building heights, simulated facade designs, marker placements and procedurally generated details are not surveying or photographic data.
+
+Additional individually verified public-place references:
+- https://doam.gov.pk/public/sites/10087
+- https://pk.near-place.com/haji-naeem-fish-point-machli-bazaar-bahawalpur
+
+## Three.js
+Three.js is MIT-licensed; see `dist/vendor/THREE-LICENSE.txt`. https://threejs.org/
