@@ -112,7 +112,7 @@ export function createAtmosphere(renderer,scene,sun,hemi){
   float s=max(0.,dot(d,sunDir));col+=sunColor*(pow(s,38.)*.12+pow(s,1000.)*.75+smoothstep(.99975,.99995,s)*2.5)*(1.-night*.8);
   vec2 p=d.xz/(max(.04,d.y)+.18)*2.6+vec2(clock*.008,clock*.003);float n=fbm(p);
   float c=smoothstep(.65-cloud*.37,.81-cloud*.28,n)*smoothstep(.025,.22,d.y);
-  col=mix(col,mix(vec3(.56,.60,.67),vec3(.95,.93,.88),smoothstep(.3,.8,n))*(1.-night*.85),c*cloud*1.5);
+  vec3 cloudDay=mix(vec3(.47,.52,.58),vec3(.87,.86,.80),smoothstep(.3,.8,n));vec3 cloudNight=mix(vec3(.006,.012,.025),vec3(.024,.038,.057),smoothstep(.3,.8,n));col=mix(col,mix(cloudDay,cloudNight,night),clamp(c*cloud*1.4,0.,1.));
   float stars=step(.9985,hash(floor(d.xz/(d.y+.4)*290.)))*night*smoothstep(.12,.60,d.y);
   col+=stars*.45;gl_FragColor=vec4(col,1.);
   #include <tonemapping_fragment>
@@ -126,7 +126,7 @@ export function createAtmosphere(renderer,scene,sun,hemi){
  ];
  let mode=0,raining=false;
  function apply(){
-  const c=conditions[mode];uniforms.top.value.set(raining?'#7e8c98':c.top);uniforms.horizon.value.set(raining?'#b3b9b7':c.horizon);
+  const c=conditions[mode];uniforms.top.value.set(raining?(mode===2?'#101b30':'#7e8c98'):c.top);uniforms.horizon.value.set(raining?(mode===2?'#253649':'#b3b9b7'):c.horizon);
   uniforms.sunDir.value.set(...c.dir).normalize();uniforms.sunColor.value.set(c.sun);uniforms.cloud.value=raining?.92:.29;uniforms.night.value=c.night;
   scene.fog.color.set(raining?(mode===2?'#233344':'#adb4b2'):c.fog);scene.fog.density=raining?.0038:.00165;sun.color.set(c.sun);sun.intensity=c.sunPower*(raining?.30:1);
   hemi.color.set(mode===2?0x96abd7:0xe1efff);hemi.groundColor.set(mode===2?0x38384c:0x9f9079);hemi.intensity=c.hemi;scene.environmentIntensity=c.env;renderer.toneMappingExposure=c.exposure;
