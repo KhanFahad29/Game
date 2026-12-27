@@ -5,7 +5,7 @@ An original browser-based 3D free-roam driving game set in Bahawalpur, Pakistan.
 ## Project contributors
 
 - [Hafiz Muhammad Fahad Ullah Khan (@KhanFahad29)](https://github.com/KhanFahad29) — project owner, original game concept and creative direction.
-- ChatGPT / Codex — AI-assisted implementation.
+- [ChatGPT / Codex (@codex)](https://github.com/codex) — AI-assisted implementation, mapping and game development.
 
 ## Play locally
 
