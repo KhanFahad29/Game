@@ -7,6 +7,10 @@ An original browser-based 3D free-roam driving game set in Bahawalpur, Pakistan.
 - [Hafiz Muhammad Fahad Ullah Khan (@KhanFahad29)](https://github.com/KhanFahad29) — project owner, original game concept and creative direction.
 - [ChatGPT / Codex (@codex)](https://github.com/codex) — AI-assisted implementation, mapping and game development.
 
+## Play online
+
+[Open Bahawalpur Open World](https://bahawalpur-open-world-drive.wittymural128.chatgpt.site) (owner-private preview).
+
 ## Play locally
 
 No API key or npm dependencies are needed. From the repository directory, run:
@@ -23,7 +27,15 @@ Open http://localhost:8000 in a modern WebGL browser. On Windows, use `py` in pl
 | S / Down | Brake or reverse |
 | A / D or Left / Right | Steer |
 | M | Map, search places, set GPS route, or fast travel |
-| C | Change camera (chase, wide, driver cockpit) |
+| G | Switch between sedan, motorcycle and city bus |
+| E | Exit a parked vehicle, walk around, and re-enter nearby |
+| I | Vehicle ignition |
+| J | City service jobs, fuel GPS, and active job |
+| X | Board/unload passengers at stops or refuel at stations |
+| Space | Handbrake while driving; sprint on foot |
+| F | Start or exit the scenic aircraft takeoff tour near the airport |
+| B | Toggle mapped place labels |
+| C | Change camera (chase, wide, driver cockpit, hood) |
 | T | Cycle day, sunset and night |
 | V | Toggle clear weather/rain |
 | L | Toggle headlights |
@@ -36,11 +48,13 @@ On-screen driving controls also support touch.
 
 ## Map and simulation
 
-- 3,150 mapped road sections, 83,766 building footprint/roofprint polygons and approximately 1,487 named public places.
+- 3,150 mapped road sections, 83,766 building footprint/roofprint polygons and 1,487 source place records in the original city extract; airport area extends the simulation beyond the extract.
 - Searchable markets, shops, schools, food places and other destinations, including Farid Gate, Noor Mahal, Shahi Bazar and Machli Bazaar.
-- GPS route planning, fast travel, streamed city geometry, vehicle traffic and pedestrian models.
-- Original photoreal-style facade atlas, reflective sedan with rotating wheels and steering, atmospheric sky, shadows, animated rain, wet-road handling, driver cockpit and responsive synthesized engine audio. The browser can automatically reduce graphics complexity on slower hardware.
-- Actual mapped geometry is used within the game area; nearly all building heights, textures, detailed landmarks, shop fronts, simulated traffic and pedestrians are illustrative. The result is not an exact photographic recreation, live traffic feed, or authoritative navigation product. Geographic data can contain gaps and errors.
+- GPS route planning, fast travel, streamed city geometry, motorcycle, rickshaw and bus traffic, articulated pedestrians with varied clothing, and simulated traffic signals. Drivable sedan, motorbike and city bus with distinct handling.
+- On-foot control, per-vehicle fuel tank and fuel consumption, ignition, cash balance, refueling at mapped stations, fictional city bus route and airport taxi jobs with passenger boarding, drop-off, fare rewards and GPS waypoints. Route endpoints snap to the road network; fares, routes and prices are invented gameplay parameters, not actual service information.
+- Bahawalpur Airport area based on public airport/runway coordinates, with original schematic terminal, parking, apron, aircraft and scenic flight with takeoff, climb and landing, altitude and speed displays. The orange dashed airport road connector, terminal and flight animation are explicitly simulated.
+- Original photoreal-style facade and vegetation atlases, textured architectural materials, rooftop details, shop awnings, street signs, power wires, a reflective sedan with rotating wheels and steering, atmospheric sky, shadows, animated rain, wet-road handling, driver cockpit and responsive synthesized engine audio. The browser can automatically reduce graphics complexity on slower hardware.
+- Actual mapped geometry is used within the original city extract; airport access and buildings outside that extract are illustrative; nearly all building heights, textures, detailed landmarks, shop fronts, simulated traffic and pedestrians are illustrative. The result is not an exact photographic recreation, live traffic feed, or authoritative navigation product. Geographic data can contain gaps and errors.
 
 ## Source structure
 
@@ -48,6 +62,6 @@ On-screen driving controls also support touch.
 - `tools/build-world.py` – offline preprocessing of OSM XML and Overture GeoJSON extracts using the existing road database.
 - `tools/verify-world.py` – structural integrity checks for the packaged datasets.
 
-Run `python tools/verify-world.py` and `node --check dist/game.js && node --check dist/world.js && node --check dist/realism.js` for basic validation.
+Run `python tools/verify-world.py`, `python tools/verify-transport.py` and `node tools/test-operations.mjs` for data, connected route and simulation-state validation. Run `node --check dist/game.js` (and the other JS modules) for syntax checking. Balanced graphics are the default on hardware GPUs; software renderers start in Performance mode.
 
 See [DATA-LICENSE.md](DATA-LICENSE.md) for map data sources and licensing. Three.js is distributed under its included MIT license.

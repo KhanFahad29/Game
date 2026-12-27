@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+const source=await readFile(new URL('../dist/operations.js',import.meta.url));
+const {Operations,TANKS,FUEL_PRICE,BOARD_SECONDS}=await import('data:text/javascript;base64,'+source.toString('base64'));
+const o=new Operations();
+const cash=o.cash;
+const initial=o.fuel.car;
+o.consume('car',1000,1,true);
+assert.ok(o.fuel.car<initial);
+o.engine=false;const before=o.fuel.car;o.consume('car',1000,1,true);assert.equal(o.fuel.car,before);
+assert.ok(o.startFuel('car','Test station'));
+let fill;
+for(let i=0;i<100&&!fill;i++) fill=o.tickFuel(.25,true,true,'car');
+assert.equal(fill.kind,'complete');assert.ok(Math.abs(o.fuel.car-TANKS.car)<.011);
+assert.ok(Math.abs(cash-o.cash-fill.litres*FUEL_PRICE)<.00001);assert.equal(o.engine,false);
+const stops=[{name:'A',x:0,z:0},{name:'B',x:100,z:0},{name:'C',x:200,z:0},{name:'D',x:300,z:0}];
+assert.equal(o.start('bus',stops,'car'),false);
+assert.ok(o.start('bus',stops,'bus'));
+assert.equal(o.board(40,0,0),false);
+assert.equal(o.board(0,0,2),false);
+assert.ok(o.board(0,0,0));assert.equal(o.tickJob(40,0,0,.1).kind,'interrupted');
+const fare=o.cash;
+for(let i=0;i<4;i++){assert.ok(o.board(stops[i].x,0,0));const r=o.tickJob(stops[i].x,0,0,BOARD_SECONDS);assert.equal(r.kind,i===3?'complete':'next');}
+assert.ok(Math.abs(o.cash-fare-1110)<.00001);assert.equal(o.completed,1);
+assert.ok(o.start('taxi',stops.slice(0,2),'car'));
+for(let i=0;i<2;i++){assert.ok(o.board(stops[i].x,0,0));o.tickJob(stops[i].x,0,0,BOARD_SECONDS);}
+assert.equal(o.completed,2);assert.ok(Math.abs(o.cash-fare-2410)<.00001);
+o.fuel.car=0;o.cash=100;o.engine=true;o.consume('car',1,1,true);assert.equal(o.engine,false);
+assert.ok(o.startFuel('car','Station'));
+for(let i=0;i<4&&o.refueling;i++)o.tickFuel(1,true,true,'car');
+assert.ok(o.cash<.1);assert.ok(Math.abs(o.fuel.car-100/FUEL_PRICE)<.0001);
+o.recover('car');assert.ok(o.fuel.car>=TANKS.car*.15);assert.equal(o.engine,true);
+console.log('Validated fuel consumption, refueling and affordability, ignition, route job boarding, rewards, cancellations and recovery.');

@@ -24,4 +24,11 @@ Three.js is MIT-licensed; see `dist/vendor/THREE-LICENSE.txt`. https://threejs.o
 
 ## Original visual and audio assets
 
-`dist/assets/punjab-facades.webp` is an original generated architectural texture atlas depicting illustrative local styles, not photographic records of actual individual buildings or businesses. Vehicle and environment geometry and the procedural engine/horn sounds are original game assets.
+`dist/assets/punjab-facades.webp` and `dist/assets/punjab-facades-2.webp` are original generated architectural texture atlases depicting illustrative local styles, not photographic records of actual individual buildings or businesses. `dist/assets/punjab-trees.webp` is an original generated vegetation texture atlas. Vehicle and environment geometry and the procedural engine/horn sounds are original game assets.
+
+## Airport extension
+
+Public Bahawalpur Airport position and runway endpoint coordinates: https://www.pilotnav.com/airport/OPBW and https://airportguide.com/airport/info/BHV . These are used only to locate an illustrative game environment; no chart or recording is reproduced. The access link, terminal, apron, furniture, airport traffic and scenic takeoff route outside the original OSM/Overture extract are original simulated geometry, not verified infrastructure or aviation guidance.
+
+## City services
+Fuel locations derive from source place records; bus stop locations snap to roads near mapped landmarks. The bus and taxi itineraries, service structures, fuel prices, fares, passengers and flight progression are fictional game mechanics, not verified real operations.
