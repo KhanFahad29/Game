@@ -39,19 +39,24 @@ const tireProfile=[new THREE.Vector2(.23,-.113),new THREE.Vector2(.31,-.122),new
 const tireGeo=new THREE.LatheGeometry(tireProfile,28),rimGeo=new THREE.CylinderGeometry(.252,.252,.19,24),brakeGeo=new THREE.CylinderGeometry(.18,.18,.20,24);
 const shadowTex=canvasTexture(128,128,(g,w,h)=>{const d=g.createRadialGradient(w/2,h/2,9,w/2,h/2,w*.48);d.addColorStop(0,'rgba(0,0,0,.8)');d.addColorStop(.59,'rgba(0,0,0,.37)');d.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=d;g.fillRect(0,0,w,h)});
 const shadowMat=new THREE.MeshBasicMaterial({map:shadowTex,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});
+export function vehicleContactShadow(w,d){const sh=new THREE.Mesh(new THREE.PlaneGeometry(w,d),shadowMat);sh.rotation.x=-Math.PI/2;sh.position.y=.018;return sh;}
 export function realisticCar(color,player=false){
   const car=new THREE.Group(),shell=new THREE.Group();car.add(shell);
-  const paint=new THREE.MeshPhysicalMaterial({color,metalness:.60,roughness:.22,clearcoat:1,clearcoatRoughness:.12,envMapIntensity:1.4,side:THREE.DoubleSide});
+  const paint=new THREE.MeshPhysicalMaterial({color,metalness:.32,roughness:.26,clearcoat:1,clearcoatRoughness:.11,envMapIntensity:1.12,side:THREE.DoubleSide});
   const sh=new THREE.Mesh(new THREE.PlaneGeometry(3.3,5.5),shadowMat);sh.rotation.x=-Math.PI/2;sh.position.y=.012;car.add(sh);
   for(const [geo,mat] of [[bodyGeo,paint],[cabinGeo,windowMat],[roofGeo,paint]]){const m=new THREE.Mesh(geo,mat);m.castShadow=player;m.receiveShadow=true;shell.add(m);}
-  const head=new THREE.MeshStandardMaterial({color:0xe8f2ff,emissive:0xcbdfff,emissiveIntensity:.38,roughness:.3});
-  const tail=new THREE.MeshStandardMaterial({color:0x861923,emissive:0xcf1027,emissiveIntensity:.45,roughness:.27});
+  const head=new THREE.MeshStandardMaterial({color:0xe8f2ff,emissive:0xcbdfff,emissiveIntensity:.04,roughness:.23});
+  const tail=new THREE.MeshStandardMaterial({color:0x861923,emissive:0xcf1027,emissiveIntensity:.045,roughness:.20});
   const white=new THREE.MeshStandardMaterial({color:0xf3f4e5,roughness:.3});
   const reflector=material(0x8e2023,.35,.3);
   if(player){lens(shell,black,0,.60,-2.185,1.25,.235,.08);lens(shell,black,0,.43,-2.18,1.18,.12,.05);}
   if(player)lens(shell,black,0,.57,2.23,1.48,.16,.06);
   for(const x of [-.66,.66]){
-    if(player){lens(shell,head,x,.83,-2.15,.46,.16,.047);lens(shell,tail,x,.86,2.18,.55,.17,.04);}else{box(shell,head,x,.83,-2.14,.44,.12,.05);box(shell,tail,x,.85,2.18,.46,.12,.06);}
+    if(player){
+      lens(shell,black,x,.83,-2.151,.51,.19,.048);lens(shell,head,x,.84,-2.18,.43,.13,.038);
+      lens(shell,black,x,.86,2.179,.60,.20,.043);lens(shell,tail,x,.86,2.207,.54,.14,.030);
+      for(let j=0;j<3;j++)box(shell,reflector,x-.12+j*.12,.858,2.232,.025,.090,.011);
+    }else{box(shell,head,x,.83,-2.14,.44,.12,.05);box(shell,tail,x,.85,2.18,.46,.12,.06);}
     if(player){lens(shell,white,x*.86,.86,2.222,.13,.043,.014);lens(shell,reflector,x,.47,2.17,.25,.08,.025);}
     if(player)box(shell,chrome,x,.986,1.85,.57,.015,.055);
   }
@@ -91,7 +96,7 @@ export function realisticCar(color,player=false){
 export function animateVehicle(car,speed,steer,dt,braking,lights){
   const u=car.userData;if(!u.wheels)return;
   for(const w of u.wheels){w.spin.rotation.x-=speed*dt/(w.radius||.38);if(w.front)w.steer.rotation.y=THREE.MathUtils.lerp(w.steer.rotation.y,-steer*.48,Math.min(1,dt*10));}
-  u.tailMat.emissiveIntensity=braking?3:lights?1.15:.35;u.headMat.emissiveIntensity=lights?4:.38;
+  u.tailMat.emissiveIntensity=braking?1.8:lights?.65:.045;u.headMat.emissiveIntensity=lights?2.6:.04;
   u.shell.rotation.z=THREE.MathUtils.lerp(u.shell.rotation.z,steer*clamp(Math.abs(speed)/70,0,.09),Math.min(1,dt*5));
 }
 export function createAtmosphere(renderer,scene,sun,hemi){
@@ -120,7 +125,7 @@ export function createAtmosphere(renderer,scene,sun,hemi){
  }`});
  const sky=new THREE.Mesh(new THREE.SphereGeometry(1250,36,20),mat);sky.frustumCulled=false;sky.renderOrder=-100;scene.add(sky);scene.background=null;
  const conditions=[
-  {label:'Day',top:'#408fd0',horizon:'#e1dac6',fog:'#ced4c8',sun:'#fff1d5',sunPower:3.45,hemi:1.12,env:.68,exposure:1.05,dir:[-.56,.67,-.49],night:0},
+  {label:'Day',top:'#408fd0',horizon:'#e1dac6',fog:'#ced4c8',sun:'#fff1d5',sunPower:3.3,hemi:.91,env:.65,exposure:1.08,dir:[-.56,.67,-.49],night:0},
   {label:'Sunset',top:'#526d9c',horizon:'#e2af78',fog:'#d2a791',sun:'#ffb56c',sunPower:2.1,hemi:.75,env:.45,exposure:1.08,dir:[-.86,.24,-.45],night:0},
   {label:'Night',top:'#070e24',horizon:'#293f54',fog:'#202d3b',sun:'#b1c8f4',sunPower:.33,hemi:.37,env:.24,exposure:1.14,dir:[.23,.74,-.63],night:1}
  ];

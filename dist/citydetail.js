@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import {canvasTexture} from './realism.js';
+import {vehicleContactShadow} from './realism.js';
 import {body as collisionBody,bodyOverlap,circleHitsBody,pointInBody} from './physics.js';
 const TAU=Math.PI*2,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const std=(c,r=.8,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
@@ -114,7 +115,7 @@ export async function createVegetation(scene,trees){
  return {update(x,z,low){const ix=Math.floor(x/240),iz=Math.floor(z/240),dist=low?1:3;for(let c of chunks)c.group.visible=Math.abs(c.ix-ix)<=dist&&Math.abs(c.iz-iz)<=dist;}}
 }
 export function motorcycle(color=0x9e3328){
- const m=new THREE.Group(),shell=new THREE.Group();m.add(shell);
+ const m=new THREE.Group(),shell=new THREE.Group();m.add(shell,vehicleContactShadow(1.1,2.55));
  const rubber=std(0x191b1b,.96),chrome=std(0xb0b0a6,.35,.82),body=new THREE.MeshPhysicalMaterial({color,roughness:.34,metalness:.38,clearcoat:.7}),seat=std(0x262624,.91),black=std(0x333533,.78),cloth=std(0x9caa9d,.97),trousers=std(0xb6aea0),skin=std(0xa98262),helmet=std(0x373a40,.44,.2),visor=new THREE.MeshPhysicalMaterial({color:0x243947,roughness:.15,metalness:.55});
  const ell=(g,mat,x,y,z,sx,sy,sz)=>{let o=mesh(g,new THREE.SphereGeometry(1,14,10),mat,x,y,z);o.scale.set(sx,sy,sz);return o};
  const tube=(g,mat,a,b,r)=>{const p=new THREE.Vector3(...a),q=new THREE.Vector3(...b),d=q.clone().sub(p),o=mesh(g,new THREE.CylinderGeometry(r,r,d.length(),8),mat,...p.add(q).multiplyScalar(.5).toArray());o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());return o;};

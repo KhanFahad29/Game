@@ -29,12 +29,26 @@ function wallTexture(style){
 }
 const plainMats=Array.from({length:4},(_,i)=>new THREE.MeshStandardMaterial({map:texture(256,256,(g,w,h)=>{const r=randFor(737+i);g.fillStyle=['#b8ab99','#cfc6b5','#a58268','#c7c1b3'][i];g.fillRect(0,0,w,h);for(let j=0;j<8500;j++){g.fillStyle=r()>.5?'#32251b16':'#fff9e91b';g.fillRect(r()*w,r()*h,1+r()*6,1+r()*2)}if(i===2){g.strokeStyle='#66544348';g.lineWidth=1;for(let y=0;y<h;y+=14){g.beginPath();g.moveTo(0,y);g.lineTo(w,y);for(let x=(y/14%2)*23;x<w;x+=46){g.moveTo(x,y);g.lineTo(x,y+14)}g.stroke()}}}),roughness:.96,side:THREE.DoubleSide}));
 const wallMats=Array.from({length:9},(_,i)=>new THREE.MeshStandardMaterial({map:wallTexture(i%5),roughness:.90,side:THREE.DoubleSide}));
+// The source gives footprint shape; the facade atlas is a locally inspired illustration.
+const streetMats=Array.from({length:6},(_,i)=>new THREE.MeshStandardMaterial({map:wallTexture(i<3?i:3+i%2),roughness:.92,side:THREE.DoubleSide}));
+let streetAtlasReady=false;
 export async function loadFacadeAtlas(){
+ const streets=(async()=>{try{
+  const img=new Image();img.src='./assets/punjab-street-facades.webp';await img.decode();
+  const w=img.naturalWidth/3,h=img.naturalHeight/2;
+  for(let i=0;i<6;i++){
+   const t=texture(512,512,g=>g.drawImage(img,(i%3)*w+3,Math.floor(i/3)*h+3,w-6,h-6,0,0,512,512));t.anisotropy=8;
+   const m=streetMats[i];m.map.dispose();m.map=t;m.bumpMap=t;m.bumpScale=.014;m.needsUpdate=true;
+  }
+  streetAtlasReady=true;
+ }catch(e){console.warn('Additional facade atlas unavailable',e)}})();
+
  const atlas=[['./assets/punjab-facades.webp',[[0,0],[1,0],[1,1],[0,1],[0,1]]],['./assets/punjab-facades-2.webp',[[0,0],[1,0],[0,1],[1,1]]]];
  await Promise.all(atlas.map(async ([url,positions],atlasIdx)=>{try{
  const img=new Image();img.src=url;await img.decode();let w=img.naturalWidth/2,h=img.naturalHeight/2;
  for(let i=0;i<positions.length;i++){const [x,y]=positions[i],idx=atlasIdx?5+i:i;const t=texture(512,512,g=>g.drawImage(img,x*w,y*h,w,h,0,0,512,512));wallMats[idx].map.dispose();wallMats[idx].map=t;wallMats[idx].bumpMap=t;wallMats[idx].bumpScale=.025;wallMats[idx].color.set([0xf3ead9,0xd9c2b0,0xcad0ce,0xeadeca,0xe9d5c3,0xe9ebd9,0xe3d4b9,0xe4ddd0,0xe0d5bc][idx]);wallMats[idx].needsUpdate=true;}
  }catch(e){console.warn('Phototexture unavailable; using procedural facades.',e);}}));
+ await streets;
 }
 const roofTex=texture(128,128,(g,w,h)=>{let r=randFor(319);g.fillStyle='#aa9f8a';g.fillRect(0,0,w,h);for(let i=0;i<2500;i++){g.fillStyle=r()>.5?'#64605016':'#ffffff13';g.fillRect(r()*w,r()*h,r()*4+1,1+r()*2)}g.strokeStyle='#80776c66';g.strokeRect(1,1,w-2,h-2)});
 const roofMat=new THREE.MeshStandardMaterial({map:roofTex,roughness:.95,side:THREE.DoubleSide});
@@ -44,7 +58,21 @@ const waterMat=new THREE.MeshStandardMaterial({color:0x608680,roughness:.42,meta
 const gravelMat=new THREE.MeshBasicMaterial({color:0xb7a892,side:THREE.DoubleSide});
 const steelMat=new THREE.MeshStandardMaterial({color:0x737572,metalness:.7,roughness:.47,side:THREE.DoubleSide});
 const baseMat=new THREE.MeshStandardMaterial({color:0x928779,roughness:.97,side:THREE.DoubleSide});
-const shadowMat=new THREE.MeshBasicMaterial({color:0x3c3932,transparent:true,opacity:.18,depthWrite:false,side:THREE.DoubleSide});
+const shadowMat=new THREE.MeshBasicMaterial({color:0x39362f,transparent:true,opacity:.26,depthWrite:false,side:THREE.DoubleSide});
+const sunShadowMat=new THREE.MeshBasicMaterial({color:0x45464b,transparent:true,opacity:.28,depthWrite:false,side:THREE.DoubleSide,vertexColors:true});
+const sunShadowDirection=new THREE.Vector2(.56/.67,.49/.67);
+function frontStyle(style,h,variant){
+ if(h<4.4&&style<3)return variant%2;
+ if(h<8.5&&style<3)return 2;
+ if(h>=4.4&&h<9.2&&style>=3)return 3+variant%3;
+ return -1;
+}
+// A low-cost baked shadow from the wall silhouette gives depth even on software rendering.
+function shadowStrip(v,colors,A,B,dx,dz,h){
+ const pts=[[A[0],.139,A[1]],[B[0],.139,B[1]],[B[0]+dx*h,.139,B[1]+dz*h],[A[0]+dx*h,.139,A[1]+dz*h]];
+ for(const i of [0,1,2,0,2,3]){v.push(...pts[i]);colors.push(1,1,1,i<2?.96:.55);}
+}
+
 const wallGeometry=(v,uv)=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();g.computeBoundingSphere();return g};
 function roofTriangles(poly){try{return THREE.ShapeUtils.triangulateShape(poly.map(p=>new THREE.Vector2(p[0],p[1])),[])}catch{return []}}
 function surface(parent,poly,y,mat){
@@ -71,14 +99,14 @@ export function buildWorldScene(scene,world,data,findRoad){
  for(const p of data.railways||[])for(let i=1;i<p.length;i++){let a=p[i-1],b=p[i];strip(railV,railUV,a,b,1.6,-.12);for(let offset of [-.73,.73]){let dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz)||1,nx=-dz/l*offset,nz=dx/l*offset;strip(steelV,steelUV,[a[0]+nx,a[1]+nz],[b[0]+nx,b[1]+nz],.065,.08)}}
  for(let [v,uv,mat] of [[railV,railUV,gravelMat],[steelV,steelUV,steelMat]])if(v.length)parkGroup.add(new THREE.Mesh(wallGeometry(v,uv),mat));
  const markerMaterials=new Map();let labels=false;
- const sharedMaterials=new Set([...wallMats,...plainMats,roofMat,concrete,grassMat,waterMat,gravelMat,steelMat,shadowMat,baseMat]);
+ const sharedMaterials=new Set([...wallMats,...plainMats,...streetMats,sunShadowMat,roofMat,concrete,grassMat,waterMat,gravelMat,steelMat,shadowMat,baseMat]);
  function releaseTile(t){const mats=new Set();scene.remove(t.group);t.group.traverse(o=>{if(o.isMesh){o.geometry.dispose();if(o.isInstancedMesh)o.dispose();let a=Array.isArray(o.material)?o.material:[o.material];for(let m of a)if(m&&!sharedMaterials.has(m))mats.add(m)}if(o.isSprite){const m=o.material,k=o.userData.place[0]+'|'+o.userData.place[3];m.userData.refs=(m.userData.refs||1)-1;if(m.userData.refs<=0){m.map?.dispose();m.dispose();markerMaterials.delete(k)}}});
  for(let m of mats){m.map?.dispose();m.dispose()}
  }
  function decode(k,row){let [ix,iz]=k.split(',').map(Number),poly=[];for(let j=2;j<row.length;j+=2)poly.push([row[j]/Q,row[j+1]/Q]);return{h:row[0]/10,style:row[1],p:poly,ix,iz}}
  function chunk(k){
   if(active.has(k)||!geoTiles[k])return;let [ix,iz]=k.split(',').map(Number),x0=ix*TILE,z0=iz*TILE,group=new THREE.Group();group.position.set(x0,0,z0);scene.add(group);
-  let walls=Array.from({length:13},()=>({v:[],uv:[]})),rv=[],ru=[],shadowV=[],shadowUV=[],boxes=[],footprints=[],parapetV=[],parapetUV=[],baseV=[],baseUV=[],capV=[],capUV=[];
+  let walls=Array.from({length:19},()=>({v:[],uv:[]})),rv=[],ru=[],shadowV=[],shadowUV=[],sunV=[],sunColors=[],boxes=[],footprints=[],parapetV=[],parapetUV=[],baseV=[],baseUV=[],capV=[],capUV=[];
   for(let row of geoTiles[k]){
    let {p,h,style}=decode(k,row),cx=p.reduce((s,v)=>s+v[0],0)/p.length,cz=p.reduce((s,v)=>s+v[1],0)/p.length;
    if(replacedFootprint(data.landmarks,x0+cx,z0+cz))continue;
@@ -87,15 +115,20 @@ export function buildWorldScene(scene,world,data,findRoad){
    for(let i=0;i<p.length;i++){let A=p[i],B=p[(i+1)%p.length],len=Math.hypot(B[0]-A[0],B[1]-A[1]);if(len<.1)continue;
     // One coherent facade UV per wall; bricks and window patterns repeat at real-world scale.
     const mx=(A[0]+B[0])/2,mz=(A[1]+B[1])/2;let facing=findRoad(x0+mx,z0+mz,0);
-    let front=facing&&facing.d<Math.min(16,facing.s.half+7.0)&&len>2.5;
-    let w=walls[front?materialIndex:9+variant];
-    const U=front?Math.max(.32,len/8.5):len/5,V=front?Math.max(.5,h/floorH):h/5;
+    let nx=-(B[1]-A[1])/len,nz=(B[0]-A[0])/len;
+    if(inside(mx+nx*.2,mz+nz*.2,p)){nx=-nx;nz=-nz}
+    let front=facing&&facing.d<Math.min(16,facing.s.half+8.0)&&len>2.5&&((facing.x-x0-mx)*nx+(facing.z-z0-mz)*nz)>.3;
+    const cell=front&&streetAtlasReady?frontStyle(style,h,variant):-1,photoreal=cell>=0;
+    let w=walls[photoreal?13+cell:front?materialIndex:9+variant];
+    // Whole storeys stay whole: no cropped doorways or vertically repeated balconies.
+    const U=photoreal?Math.max(1,Math.round(len/(cell<2?4.9:7.4))):front?Math.max(.65,Math.round(len/8.5)):len/5;
+    const V=photoreal?1:front?Math.max(1,Math.round(h/floorH)):h/5;
+    if(nx*sunShadowDirection.x+nz*sunShadowDirection.y>.08)shadowStrip(sunV,sunColors,A,B,sunShadowDirection.x,sunShadowDirection.y,Math.min(h,18));
+
     let pts=[[A[0],-.25,A[1],0,0],[B[0],-.25,B[1],U,0],[B[0],h,B[1],U,V],[A[0],h,A[1],0,V]];
     for(let t of [0,1,2,0,2,3]){let q=pts[t];w.v.push(q[0],q[1],q[2]);w.uv.push(q[3],q[4])}
     if(len>1.5&&h>2.6){
      // Physical sills and roof coping yield a real silhouette and baked contact shadows even without GPU shadows.
-     let mx=(A[0]+B[0])/2,mz=(A[1]+B[1])/2,nx=-(B[1]-A[1])/len,nz=(B[0]-A[0])/len;
-     if(inside(mx+nx*.2,mz+nz*.2,p)){nx=-nx;nz=-nz}
      let off=.17,AA=[A[0]+nx*off,A[1]+nz*off],BB=[B[0]+nx*off,B[1]+nz*off];
      let tris=[0,1,2,0,2,3],plate=[[A[0],h+.24,A[1]],[B[0],h+.24,B[1]],[BB[0],h+.24,BB[1]],[AA[0],h+.24,AA[1]]];
      for(let q of tris){capV.push(...plate[q]);capUV.push(plate[q][0]/5,plate[q][2]/5)}
@@ -105,18 +138,27 @@ export function buildWorldScene(scene,world,data,findRoad){
      const low=[[AA[0],.10,AA[1]],[BB[0],.10,BB[1]],[BB[0],.32,BB[1]],[AA[0],.32,AA[1]]];for(let q of tris){baseV.push(...low[q]);baseUV.push(q%2?len/5:0,q<2?0:.06)}
      // Narrow contact shadow beyond the foundation.
      let ss=[[A[0],.138,A[1]],[B[0],.138,B[1]],[B[0]+nx*.43,.138,B[1]+nz*.43],[A[0]+nx*.43,.138,A[1]+nz*.43]];for(let q of tris){shadowV.push(...ss[q]);shadowUV.push(0,0)}
+     // Render actual wall ledges/cornices at the story break, aligning the 3D shape with the photograph.
+     if(photoreal&&cell>=2&&h>4.4&&facing.d>facing.s.half+.35){
+      const y=h*.52,depth=cell===2?.38:.19;
+      const a=[A[0]+nx*depth,A[1]+nz*depth],b=[B[0]+nx*depth,B[1]+nz*depth];
+      for(const face of [[[A[0],y,A[1]],[B[0],y,B[1]],[b[0],y,b[1]],[a[0],y,a[1]]],[[a[0],y-.11,a[1]],[b[0],y-.11,b[1]],[b[0],y,b[1]],[a[0],y,a[1]]]]){
+       for(let q of tris){capV.push(...face[q]);capUV.push(face[q][0]/3,face[q][2]/3);}
+      }
+     }
     }
     if(h>3.4&&len>1.6){let p3=[[A[0],h,A[1]],[B[0],h,B[1]],[B[0],h+.28,B[1]],[A[0],h+.28,A[1]]];for(let t of [0,1,2,0,2,3]){parapetV.push(...p3[t]);parapetUV.push(t===0||t===3?0:len/4,t<2?0:.1)}}
    }
-   for(let t of roofTriangles(p)){for(let i of t){let [x,z]=p[i];rv.push(x,h,z);ru.push(x/8,z/8);shadowV.push(x+h*.32,-.22,z+h*.24);shadowUV.push(0,0)}}
+   for(let t of roofTriangles(p)){for(let i of t){let [x,z]=p[i];rv.push(x,h,z);ru.push(x/8,z/8);}}
    boxes.push({cx,cz,h,maxX,minX,maxZ,minZ,style,p});
   }
-  for(let i=0;i<13;i++){let w=walls[i];if(w.v.length){let m=new THREE.Mesh(wallGeometry(w.v,w.uv),i<9?wallMats[i]:plainMats[i-9]);m.receiveShadow=true;m.castShadow=true;group.add(m)}}
+  for(let i=0;i<walls.length;i++){let w=walls[i];if(w.v.length){let m=new THREE.Mesh(wallGeometry(w.v,w.uv),i<9?wallMats[i]:i<13?plainMats[i-9]:streetMats[i-13]);m.receiveShadow=true;m.castShadow=true;group.add(m)}}
   if(rv.length){let m=new THREE.Mesh(wallGeometry(rv,ru),roofMat);m.receiveShadow=true;m.castShadow=true;group.add(m)}
   if(parapetV.length){let m=new THREE.Mesh(wallGeometry(parapetV,parapetUV),concrete);m.receiveShadow=true;group.add(m)}
   if(capV.length){let m=new THREE.Mesh(wallGeometry(capV,capUV),concrete);m.receiveShadow=true;group.add(m)}
   if(baseV.length)group.add(new THREE.Mesh(wallGeometry(baseV,baseUV),baseMat));
-  if(shadowV.length)group.add(new THREE.Mesh(wallGeometry(shadowV,shadowUV),shadowMat));
+  if(sunV.length){const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(sunV,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(sunColors,4));geo.computeBoundingSphere();const m=new THREE.Mesh(geo,sunShadowMat);m.renderOrder=1;group.add(m);}
+  if(shadowV.length){const m=new THREE.Mesh(wallGeometry(shadowV,shadowUV),shadowMat);m.renderOrder=2;group.add(m);}
   // A few real-place plaques per local tile. Coordinates use the data source, not randomly assigned shop names.
   let local=(placeTiles.get(k)||[]).filter(p=>p[3]!=='Other').sort((a,b)=>(b[4]==='OSM')-(a[4]==='OSM')||b[5]-a[5]).slice(0,32);
   for(let p of local){
@@ -180,5 +222,5 @@ export function buildWorldScene(scene,world,data,findRoad){
   g.fillStyle='#97aca083';for(let [k,arr] of Object.entries(geoTiles)){let [ix,iz]=k.split(',').map(Number),x0=ix*TILE,z0=iz*TILE;if(region&&(x0>region.maxX+TILE||x0+TILE<region.minX-TILE||z0>region.maxZ+TILE||z0+TILE<region.minZ-TILE))continue;g.beginPath();for(let row of arr){for(let i=2;i<row.length;i+=2){let x=bx(x0+row[i]/Q),z=bz(z0+row[i+1]/Q);i===2?g.moveTo(x,z):g.lineTo(x,z)}g.closePath()}g.fill()}
   g.strokeStyle='#d0b48f';g.lineWidth=1;for(let p of data.railways||[]){g.beginPath();p.forEach(([x,z],i)=>i?g.lineTo(bx(x),bz(z)):g.moveTo(bx(x),bz(z)));g.stroke()}
  }
- return{update,collision,staticCollision,drawMap,count:world.count,setLabels(v){labels=v;},setQuality(low){radius=low?1:2;lastKey='';if(low){for(let [kk,t] of active){releaseTile(t);active.delete(kk)}}}};
+ return{update,collision,staticCollision,drawMap,count:world.count,setLabels(v){labels=v;},setLighting(mode,raining,gpu){sunShadowMat.opacity=mode===2?0:raining?.035:gpu?.075:mode===1?.17:.28;shadowMat.opacity=mode===2?.12:raining?.16:.25;},setQuality(low){radius=low?1:2;lastKey='';if(low){for(let [kk,t] of active){releaseTile(t);active.delete(kk)}}}};
 }
