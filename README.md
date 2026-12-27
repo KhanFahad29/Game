@@ -26,7 +26,7 @@ Open http://localhost:8000 in a modern WebGL browser. On Windows, use `py` in pl
 | W / Up | Accelerate |
 | S / Down | Brake or reverse |
 | A / D or Left / Right | Steer |
-| M | Map, search places, set GPS route, or fast travel |
+| M | Map, zoom to individual mapped outlines, search places, set GPS route, or fast travel |
 | G | Switch between sedan, motorcycle and city bus |
 | E | Exit a parked vehicle, walk around, and re-enter nearby |
 | I | Vehicle ignition |
@@ -49,8 +49,8 @@ On-screen driving controls also support touch.
 ## Map and simulation
 
 - 3,150 mapped road sections, 83,766 building footprint/roofprint polygons and 1,487 source place records in the original city extract; airport area extends the simulation beyond the extract.
-- Searchable markets, shops, schools, food places and other destinations, including Farid Gate, Noor Mahal, Shahi Bazar and Machli Bazaar.
-- GPS route planning, fast travel, streamed city geometry, motorcycle, rickshaw and bus traffic, articulated pedestrians with varied clothing, and simulated traffic signals. Drivable sedan, motorbike and city bus with distinct handling.
+- Searchable markets, shops, schools, food places and other destinations, including Farid Gate, Noor Mahal, Shahi Bazar and Machli Bazaar. The zoomable city map draws individual source outlines and named streets, displays geographic coordinates, and links to the corresponding external OpenStreetMap position for comparison. Farid Gate and the clock monument are original 3D interpretations based on public reference photos; house heights and appearance remain approximations.
+- GPS route planning, safe-position fast travel, streamed city geometry, motorcycle, rickshaw and bus traffic, articulated pedestrians with varied clothing, and simulated traffic signals. Full-length oriented vehicle hulls, swept collision tests, lane spacing, and camera obstacle handling prevent many vehicle and wall clipping cases; collision and simulation tests cover the reported bike/bus overlap. Drivable sedan, motorbike and city bus with distinct handling.
 - On-foot control, per-vehicle fuel tank and fuel consumption, ignition, cash balance, refueling at mapped stations, fictional city bus route and airport taxi jobs with passenger boarding, drop-off, fare rewards and GPS waypoints. Route endpoints snap to the road network; fares, routes and prices are invented gameplay parameters, not actual service information.
 - Bahawalpur Airport area based on public airport/runway coordinates, with original schematic terminal, parking, apron, aircraft and scenic flight with takeoff, climb and landing, altitude and speed displays. The orange dashed airport road connector, terminal and flight animation are explicitly simulated.
 - Original photoreal-style facade and vegetation atlases, textured architectural materials, rooftop details, shop awnings, street signs, power wires, a reflective sedan with rotating wheels and steering, atmospheric sky, shadows, animated rain, wet-road handling, driver cockpit and responsive synthesized engine audio. The browser can automatically reduce graphics complexity on slower hardware.
@@ -62,6 +62,6 @@ On-screen driving controls also support touch.
 - `tools/build-world.py` – offline preprocessing of OSM XML and Overture GeoJSON extracts using the existing road database.
 - `tools/verify-world.py` – structural integrity checks for the packaged datasets.
 
-Run `python tools/verify-world.py`, `python tools/verify-transport.py` and `node tools/test-operations.mjs` for data, connected route and simulation-state validation. Run `node --check dist/game.js` (and the other JS modules) for syntax checking. Balanced graphics are the default on hardware GPUs; software renderers start in Performance mode.
+Run `python tools/verify-world.py`, `python tools/verify-transport.py`, `node tools/test-physics.mjs` and `node tools/test-operations.mjs` for data, connected route and simulation-state validation. Run `node --check dist/game.js` (and the other JS modules) for syntax checking. Balanced graphics are the default on hardware GPUs; software renderers start in Performance mode.
 
 See [DATA-LICENSE.md](DATA-LICENSE.md) for map data sources and licensing. Three.js is distributed under its included MIT license.

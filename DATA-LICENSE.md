@@ -32,3 +32,6 @@ Public Bahawalpur Airport position and runway endpoint coordinates: https://www.
 
 ## City services
 Fuel locations derive from source place records; bus stop locations snap to roads near mapped landmarks. The bus and taxi itineraries, service structures, fuel prices, fares, passengers and flight progression are fictional game mechanics, not verified real operations.
+
+## Farid Gate reference modelling
+The landmark gate and clock monument are original mesh interpretations guided by public visual references, not measurements or a photographic scan. Reference photographs: [Punjab Tourism, Fareed Gate and Clock Tower](https://x.com/PunjabTourismPK/status/1423089370123362305), [Fareed Gate photographs](https://commons.wikimedia.org/wiki/Category:Fareed_Gate,_Bahawalpur). Reference images are not bundled. The data contains one source-measured/known building-height record; other heights and individual house facades are estimated. The in-game map offers a comparison link using the actual geographic coordinate to OpenStreetMap.

@@ -27,6 +27,7 @@ function wallTexture(style){
   g.fillStyle='#6b5f4d32';g.fillRect(0,486,w,26);g.fillStyle='#b7aa95';g.fillRect(0,495,w,5);
  });
 }
+const plainMats=Array.from({length:4},(_,i)=>new THREE.MeshStandardMaterial({map:texture(256,256,(g,w,h)=>{const r=randFor(737+i);g.fillStyle=['#b8ab99','#cfc6b5','#a58268','#c7c1b3'][i];g.fillRect(0,0,w,h);for(let j=0;j<8500;j++){g.fillStyle=r()>.5?'#32251b16':'#fff9e91b';g.fillRect(r()*w,r()*h,1+r()*6,1+r()*2)}if(i===2){g.strokeStyle='#66544348';g.lineWidth=1;for(let y=0;y<h;y+=14){g.beginPath();g.moveTo(0,y);g.lineTo(w,y);for(let x=(y/14%2)*23;x<w;x+=46){g.moveTo(x,y);g.lineTo(x,y+14)}g.stroke()}}}),roughness:.96,side:THREE.DoubleSide}));
 const wallMats=Array.from({length:9},(_,i)=>new THREE.MeshStandardMaterial({map:wallTexture(i%5),roughness:.90,side:THREE.DoubleSide}));
 export async function loadFacadeAtlas(){
  const atlas=[['./assets/punjab-facades.webp',[[0,0],[1,0],[1,1],[0,1],[0,1]]],['./assets/punjab-facades-2.webp',[[0,0],[1,0],[0,1],[1,1]]]];
@@ -56,9 +57,12 @@ function markerTexture(name,cat){
  const c=document.createElement('canvas');c.width=512;c.height=144;const g=c.getContext('2d',{willReadFrequently:true});
  g.fillStyle='#1b3029ef';g.beginPath();g.roundRect(5,5,502,134,12);g.fill();g.strokeStyle='#e4c594';g.lineWidth=4;g.stroke();g.font='bold 40px Arial';g.fillStyle='#f2dfbb';g.textAlign='center';let title=name.length>30?name.slice(0,29)+'…':name;while(g.measureText(title).width>470&&title.length>6)title=title.slice(0,-2)+'…';g.fillText(title,256,60);g.font='23px Arial';g.fillStyle='#b5d2be';g.fillText(cat.toUpperCase(),256,105);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t
 }
+export function replacedFootprint(marks,x,z){
+ const palace=marks[2],gate=marks[0];return (Math.abs(x-palace[1])<33&&Math.abs(z-palace[2])<17)||Math.hypot(x-gate[1],z-gate[2])<6.3;
+}
 export function buildWorldScene(scene,world,data,findRoad){
  const TILE=world.tile,Q=world.q,active=new Map(),queued=[],geoTiles=world.tiles,places=(data.places||[]).filter(p=>!data.isApprox?.(p)),plot=data.landuse||[],placeTiles=new Map();
- const excluded=[data.landmarks[2],data.landmarks[0]]; // detailed landmark models are rendered separately.
+ // Exact source outlines are retained except where the separately rendered landmark occupies them.
  function key(ix,iz){return ix+','+iz}
  for(const p of places){const k=key(Math.floor(p[1]/TILE),Math.floor(p[2]/TILE));if(!placeTiles.has(k))placeTiles.set(k,[]);placeTiles.get(k).push(p)}
  const parkGroup=new THREE.Group();scene.add(parkGroup);
@@ -67,22 +71,25 @@ export function buildWorldScene(scene,world,data,findRoad){
  for(const p of data.railways||[])for(let i=1;i<p.length;i++){let a=p[i-1],b=p[i];strip(railV,railUV,a,b,1.6,-.12);for(let offset of [-.73,.73]){let dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz)||1,nx=-dz/l*offset,nz=dx/l*offset;strip(steelV,steelUV,[a[0]+nx,a[1]+nz],[b[0]+nx,b[1]+nz],.065,.08)}}
  for(let [v,uv,mat] of [[railV,railUV,gravelMat],[steelV,steelUV,steelMat]])if(v.length)parkGroup.add(new THREE.Mesh(wallGeometry(v,uv),mat));
  const markerMaterials=new Map();let labels=false;
- const sharedMaterials=new Set([...wallMats,roofMat,concrete,grassMat,waterMat,gravelMat,steelMat,shadowMat,baseMat]);
+ const sharedMaterials=new Set([...wallMats,...plainMats,roofMat,concrete,grassMat,waterMat,gravelMat,steelMat,shadowMat,baseMat]);
  function releaseTile(t){const mats=new Set();scene.remove(t.group);t.group.traverse(o=>{if(o.isMesh){o.geometry.dispose();if(o.isInstancedMesh)o.dispose();let a=Array.isArray(o.material)?o.material:[o.material];for(let m of a)if(m&&!sharedMaterials.has(m))mats.add(m)}if(o.isSprite){const m=o.material,k=o.userData.place[0]+'|'+o.userData.place[3];m.userData.refs=(m.userData.refs||1)-1;if(m.userData.refs<=0){m.map?.dispose();m.dispose();markerMaterials.delete(k)}}});
  for(let m of mats){m.map?.dispose();m.dispose()}
  }
  function decode(k,row){let [ix,iz]=k.split(',').map(Number),poly=[];for(let j=2;j<row.length;j+=2)poly.push([row[j]/Q,row[j+1]/Q]);return{h:row[0]/10,style:row[1],p:poly,ix,iz}}
  function chunk(k){
   if(active.has(k)||!geoTiles[k])return;let [ix,iz]=k.split(',').map(Number),x0=ix*TILE,z0=iz*TILE,group=new THREE.Group();group.position.set(x0,0,z0);scene.add(group);
-  let walls=Array.from({length:9},()=>({v:[],uv:[]})),rv=[],ru=[],shadowV=[],shadowUV=[],boxes=[],footprints=[],parapetV=[],parapetUV=[],baseV=[],baseUV=[],capV=[],capUV=[];
+  let walls=Array.from({length:13},()=>({v:[],uv:[]})),rv=[],ru=[],shadowV=[],shadowUV=[],boxes=[],footprints=[],parapetV=[],parapetUV=[],baseV=[],baseUV=[],capV=[],capUV=[];
   for(let row of geoTiles[k]){
    let {p,h,style}=decode(k,row),cx=p.reduce((s,v)=>s+v[0],0)/p.length,cz=p.reduce((s,v)=>s+v[1],0)/p.length;
-   if(excluded.some((m,i)=>Math.hypot(x0+cx-m[1],z0+cz-m[2])<(i===0?32:7)))continue;
+   if(replacedFootprint(data.landmarks,x0+cx,z0+cz))continue;
    const maxX=Math.max(...p.map(q=>q[0])),minX=Math.min(...p.map(q=>q[0])),maxZ=Math.max(...p.map(q=>q[1])),minZ=Math.min(...p.map(q=>q[1]));footprints.push({p,h,minX,maxX,minZ,maxZ});
-   let variant=((Math.floor(cx*3)+Math.floor(cz*5)+ix*11+iz*7)&3),materialIndex=variant<2?(style>=3?(style===3?7:8):style===1?6:5):style;let w=walls[materialIndex],floorH=style>=3?6.7:6.5;
+   let variant=((Math.floor(cx*3)+Math.floor(cz*5)+ix*11+iz*7)&3),materialIndex=variant<2?(style>=3?(style===3?7:8):style===1?6:5):style;let floorH=style>=3?6.5:6.2;
    for(let i=0;i<p.length;i++){let A=p[i],B=p[(i+1)%p.length],len=Math.hypot(B[0]-A[0],B[1]-A[1]);if(len<.1)continue;
     // One coherent facade UV per wall; bricks and window patterns repeat at real-world scale.
-    const U=Math.max(.42,len/8.5),V=Math.max(.5,h/floorH);
+    const mx=(A[0]+B[0])/2,mz=(A[1]+B[1])/2;let facing=findRoad(x0+mx,z0+mz,0);
+    let front=facing&&facing.d<Math.min(16,facing.s.half+7.0)&&len>2.5;
+    let w=walls[front?materialIndex:9+variant];
+    const U=front?Math.max(.32,len/8.5):len/5,V=front?Math.max(.5,h/floorH):h/5;
     let pts=[[A[0],-.25,A[1],0,0],[B[0],-.25,B[1],U,0],[B[0],h,B[1],U,V],[A[0],h,A[1],0,V]];
     for(let t of [0,1,2,0,2,3]){let q=pts[t];w.v.push(q[0],q[1],q[2]);w.uv.push(q[3],q[4])}
     if(len>1.5&&h>2.6){
@@ -104,7 +111,7 @@ export function buildWorldScene(scene,world,data,findRoad){
    for(let t of roofTriangles(p)){for(let i of t){let [x,z]=p[i];rv.push(x,h,z);ru.push(x/8,z/8);shadowV.push(x+h*.32,-.22,z+h*.24);shadowUV.push(0,0)}}
    boxes.push({cx,cz,h,maxX,minX,maxZ,minZ,style,p});
   }
-  for(let i=0;i<9;i++){let w=walls[i];if(w.v.length){let m=new THREE.Mesh(wallGeometry(w.v,w.uv),wallMats[i]);m.receiveShadow=true;m.castShadow=true;group.add(m)}}
+  for(let i=0;i<13;i++){let w=walls[i];if(w.v.length){let m=new THREE.Mesh(wallGeometry(w.v,w.uv),i<9?wallMats[i]:plainMats[i-9]);m.receiveShadow=true;m.castShadow=true;group.add(m)}}
   if(rv.length){let m=new THREE.Mesh(wallGeometry(rv,ru),roofMat);m.receiveShadow=true;m.castShadow=true;group.add(m)}
   if(parapetV.length){let m=new THREE.Mesh(wallGeometry(parapetV,parapetUV),concrete);m.receiveShadow=true;group.add(m)}
   if(capV.length){let m=new THREE.Mesh(wallGeometry(capV,capUV),concrete);m.receiveShadow=true;group.add(m)}
@@ -168,9 +175,9 @@ export function buildWorldScene(scene,world,data,findRoad){
  for(let row of rows){let minx=Infinity,minz=Infinity,maxx=-Infinity,maxz=-Infinity;for(let j=2;j<row.length;j+=2){minx=Math.min(minx,row[j]);maxx=Math.max(maxx,row[j]);minz=Math.min(minz,row[j+1]);maxz=Math.max(maxz,row[j+1]);}if(xx<minx-2||xx>maxx+2||zz<minz-2||zz>maxz+2)continue;let p=[];for(let j=2;j<row.length;j+=2)p.push([row[j],row[j+1]]);if(inside(xx,zz,p))return true;}
  }return false;
  }
- function drawMap(g,bx,bz){
+ function drawMap(g,bx,bz,region=null){
   for(let [type,_,p] of plot){g.fillStyle=type==='park'?'#41634e':type==='water'?'#416d7b':type==='commercial'?'#685747':'#435c52';g.beginPath();p.forEach(([x,z],i)=>i?g.lineTo(bx(x),bz(z)):g.moveTo(bx(x),bz(z)));g.closePath();g.fill()}
-  g.fillStyle='#97aca083';for(let [k,arr] of Object.entries(geoTiles)){let [ix,iz]=k.split(',').map(Number),x0=ix*TILE,z0=iz*TILE;g.beginPath();for(let row of arr){for(let i=2;i<row.length;i+=2){let x=bx(x0+row[i]/Q),z=bz(z0+row[i+1]/Q);i===2?g.moveTo(x,z):g.lineTo(x,z)}g.closePath()}g.fill()}
+  g.fillStyle='#97aca083';for(let [k,arr] of Object.entries(geoTiles)){let [ix,iz]=k.split(',').map(Number),x0=ix*TILE,z0=iz*TILE;if(region&&(x0>region.maxX+TILE||x0+TILE<region.minX-TILE||z0>region.maxZ+TILE||z0+TILE<region.minZ-TILE))continue;g.beginPath();for(let row of arr){for(let i=2;i<row.length;i+=2){let x=bx(x0+row[i]/Q),z=bz(z0+row[i+1]/Q);i===2?g.moveTo(x,z):g.lineTo(x,z)}g.closePath()}g.fill()}
   g.strokeStyle='#d0b48f';g.lineWidth=1;for(let p of data.railways||[]){g.beginPath();p.forEach(([x,z],i)=>i?g.lineTo(bx(x),bz(z)):g.moveTo(bx(x),bz(z)));g.stroke()}
  }
  return{update,collision,staticCollision,drawMap,count:world.count,setLabels(v){labels=v;},setQuality(low){radius=low?1:2;lastKey='';if(low){for(let [kk,t] of active){releaseTile(t);active.delete(kk)}}}};

@@ -17,18 +17,29 @@ export function cityBus(color=0x456d4e){
  box(shell,white,0,3.09,0,2.37,.20,9.42);
  box(shell,paint,0,2.83,0,2.48,.22,9.55);box(shell,black,0,.65,0,2.35,.22,9.70);
  for(let side of [-1,1]){
-  box(shell,trim,side*1.233,1.12,0,.025,.21,9.55);
-  for(let n=0;n<6;n++){let z=-3.64+n*1.42;box(shell,glass,side*1.236,2.22,z,.035,.97,1.25);box(shell,white,side*1.259,2.22,z,.035,.96,.042);}
-  for(let n=0;n<5;n++)box(shell,trim,side*1.243,1.47,-3.3+n*1.54,.02,.035,1.2);
-  box(shell,paint,side*1.20,1.56,-3.72,.045,2.36,.89);box(shell,glass,side*1.234,2.23,-3.72,.035,.92,.70);
+  box(shell,trim,side*1.300,1.12,0,.025,.21,9.55);
+  for(let n=0;n<6;n++){let z=-3.64+n*1.42;box(shell,glass,side*1.303,2.22,z,.035,.97,1.25);box(shell,white,side*1.325,2.22,z,.035,.96,.042);}
+  for(let n=0;n<5;n++)box(shell,trim,side*1.309,1.47,-3.3+n*1.54,.02,.035,1.2);
+  box(shell,paint,side*1.302,1.56,-3.72,.045,2.36,.89);box(shell,glass,side*1.328,2.23,-3.72,.035,.92,.70);
   box(shell,chrome,side*1.44,2.45,-4.47,.27,.36,.14);box(shell,black,side*1.34,2.41,-4.35,.33,.07,.07);
  }
  for(let z of [-4.838,4.838]){box(shell,glass,0,2.26,z,2.27,1.06,.05);box(shell,white,0,2.25,z+Math.sign(z)*.035,.06,1.08,.025);box(shell,black,0,.82,z,2.40,.22,.11);box(shell,chrome,0,.67,z,2.27,.045,.12);}
  const head=new THREE.MeshStandardMaterial({color:0xfff4d5,emissive:0xffe1b6,emissiveIntensity:.35}),tail=new THREE.MeshStandardMaterial({color:0x9c2926,emissive:0xd41613,emissiveIntensity:.6});
- for(let x of [-.87,.87]){box(shell,head,x,1.10,-4.88,.50,.23,.06);box(shell,tail,x,1.10,4.88,.24,.37,.06);}
+ for(let x of [-.87,.87]){box(shell,black,x,1.10,-4.884,.58,.30,.045);box(shell,head,x,1.10,-4.918,.48,.19,.04);box(shell,black,x,1.10,4.884,.31,.42,.042);box(shell,tail,x,1.10,4.918,.22,.29,.035);}
+ // Vent slats, separate glass seals, windscreen wipers and practical rear details.
+ for(let i=0;i<6;i++)box(shell,black,0,.93+i*.052,-4.884,1.18,.022,.035);
+ for(let side of [-1,1]){
+  box(shell,black,side*1.155,2.25,-4.881,.045,1.13,.045);
+  const wiper=box(shell,black,side*.58,1.96,-4.905,.035,.62,.035);wiper.rotation.z=side*.68;
+  for(let z of [-3.1,3.15]){let hub=cylinder(shell,black,side*1.300,.52,z,.56,.025);hub.rotation.z=Math.PI/2;}
+  for(let z of [-4.09,-3.30])box(shell,black,side*1.335,1.53,z,.03,1.70,.024);
+ }
+ for(let i=0;i<8;i++)box(shell,black,0,1.55+i*.047,4.886,1.10,.018,.03);
+ const plate=canvasTexture(256,64,(c,w,h)=>{c.fillStyle='#e1e6d4';c.fillRect(0,0,w,h);c.fillStyle='#347352';c.fillRect(0,0,48,h);c.fillStyle='#263f31';c.font='bold 31px Arial';c.textAlign='center';c.fillText('BWP 0641',153,43);});
+ const plateMat=new THREE.MeshStandardMaterial({map:plate,roughness:.7});for(let z of [-4.945,4.945]){let p=new THREE.Mesh(new THREE.PlaneGeometry(.55,.13),plateMat);p.position.set(0,.73,z);p.rotation.y=z<0?Math.PI:0;shell.add(p);}
  const label=canvasTexture(512,128,(c,w,h)=>{c.fillStyle='#24382e';c.fillRect(0,0,w,h);c.fillStyle='#eee5ba';c.font='bold 38px Arial';c.textAlign='center';c.fillText('BAHAWALPUR',w/2,52);c.font='25px Arial';c.fillText('سٹی بس  •  CITY BUS',w/2,100);});
  const lab=new THREE.MeshStandardMaterial({map:label,roughness:.8});for(let z of [-4.87,4.87]){let p=new THREE.Mesh(new THREE.PlaneGeometry(1.70,.42),lab);p.position.set(0,2.93,z);p.rotation.y=z<0?Math.PI:0;shell.add(p);}
- let wheels=[];for(let z of [-3.1,3.15])for(let s of [-1,1]){let steer=new THREE.Group(),spin=new THREE.Group();shell.add(steer);steer.position.set(s*1.14,.51,z);steer.add(spin);let w=cylinder(spin,rubber,0,0,0,.51,.25);w.rotation.z=Math.PI/2;let hub=cylinder(spin,chrome,s*.135,0,0,.30,.035);hub.rotation.z=Math.PI/2;wheels.push({steer,spin,front:z<0,radius:.51});}
+ let wheels=[];for(let z of [-3.1,3.15])for(let s of [-1,1]){let steer=new THREE.Group(),spin=new THREE.Group();shell.add(steer);steer.position.set(s*1.215,.51,z);steer.add(spin);let w=cylinder(spin,rubber,0,0,0,.51,.25);w.rotation.z=Math.PI/2;let hub=cylinder(spin,chrome,s*.135,0,0,.30,.035);hub.rotation.z=Math.PI/2;wheels.push({steer,spin,front:z<0,radius:.51});}
  box(shell,white,0,3.29,.9,1.55,.20,2.13);
  g.userData={wheels,headMat:head,tailMat:tail,shell};return g;
 }
