@@ -21,3 +21,7 @@ Additional individually verified public-place references:
 
 ## Three.js
 Three.js is MIT-licensed; see `dist/vendor/THREE-LICENSE.txt`. https://threejs.org/
+
+## Original visual and audio assets
+
+`dist/assets/punjab-facades.webp` is an original generated architectural texture atlas depicting illustrative local styles, not photographic records of actual individual buildings or businesses. Vehicle and environment geometry and the procedural engine/horn sounds are original game assets.
