@@ -65,3 +65,11 @@ On-screen driving controls also support touch.
 Run `node tools/test-visual-world.mjs`, `python tools/verify-world.py`, `python tools/verify-transport.py`, `node tools/test-physics.mjs` and `node tools/test-operations.mjs` for data, connected route and simulation-state validation. Run `node --check dist/game.js` (and the other JS modules) for syntax checking. Balanced graphics are the default on hardware GPUs; software renderers start in Performance mode.
 
 See [DATA-LICENSE.md](DATA-LICENSE.md) for map data sources and licensing. Three.js is distributed under its included MIT license.
+
+## Geographic 3D city explorer
+
+Open the city map (M) for a rotatable, zoomable perspective map centered on the current vehicle. It uses all 83,766 original mapped footprints and the existing geographic road network; at neighborhood scale, actual polygons are extruded into 3D. Zoomed-out city overview uses the footprint texture for performance. Map locations can be selected for GPS and fast travel, or compared with OpenStreetMap coordinates.
+
+The local GHSL 2018 average net building-height raster calibrates estimates for 83,674 footprints in 5,726 grid cells; 91 estimates have no usable raster value and one original tagged height is preserved. Individual heights, roof designs, and facades remain approximations, not scans. Copernicus GLO-30 provides a smoothed, 30-m-source-resolution digital surface model for the aerial explorer (not a surveyed ground model). Street driving retains a level navigation/collision plane and simulated airport connector for stability. No claim is made that every real building, place or road is captured.
+
+Reproducibility: `tools/prepare-geodata.py HEIGHT.tif DEM.tif dist/geodata.json` packages the clipped WGS84 rasters; `node tools/test-geodata.mjs` checks building identities, calibration counts and sample elevations. See DATA-LICENSE.md for original dataset links.

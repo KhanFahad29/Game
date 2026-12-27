@@ -1,4 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
+import {calibrateBuildings,sampleSurface} from './geo-model.js';
+import {CityMap3D} from './map3d.js';
 import {readFootprints,buildWorldScene,loadFacadeAtlas,replacedFootprint} from './world.js';
 import {VEHICLE_SIZE,body,bodyOverlap,pointInBody,radiusAlong,circleHitsBody,footprintIndex,sweepPose,wrapAngle} from './physics.js';
 import {realisticCar,animateVehicle,createAtmosphere,createRoadTextures,createCockpit,engineSound,createCinematicRenderer} from './realism.js';
@@ -13,6 +15,10 @@ const $=id=>document.getElementById(id), clamp=(x,a,b)=>Math.max(a,Math.min(b,x)
 const data=await fetch('./city.json').then(r=>{if(!r.ok)throw Error('Map unavailable');return r.json()}).catch(e=>{$('loadingText').textContent='Could not load the city map. Please reload.';throw e});
 $('loadingText').textContent='Loading real building footprints and mapped places…';
 const footprints=await readFootprints().catch(e=>{$('loadingText').textContent=e.message;throw e});
+$('loadingText').textContent='Calibrating buildings with satellite-derived height data…';
+const geoData=await fetch('./geodata.json').then(r=>{if(!r.ok)throw Error('Geodata unavailable');return r.json()}).catch(()=>null);
+const heightStats=calibrateBuildings(footprints,data.origin,geoData?.height);
+console.info('Geographic height calibration',heightStats);
 const coordGroups=new Map(),pois=data.places||[];
 const coordKey=p=>Math.round(p[1]/7)+','+Math.round(p[2]/7);
 for(let p of pois)if(p[4]==='Overture'){const k=coordKey(p);coordGroups.set(k,(coordGroups.get(k)||0)+1);}
@@ -407,9 +413,31 @@ function mini(){let canvas=$('miniMap'),g=canvas.getContext('2d',{willReadFreque
  for(let m of marks){let x=xp(m[1]),y=yp(m[2]);if(x<7||y<7||x>w-7||y>h-7)continue;g.beginPath();g.arc(x,y,4.5,0,TAU);g.fillStyle='#e8bc80';g.fill();g.strokeStyle='#243b35';g.lineWidth=1.4;g.stroke()}
  if(walking){g.fillStyle='#f2d49a';g.beginPath();g.arc(xp(car.x),yp(car.z),4,0,TAU);g.fill();}carArrow(g,w/2,h/2,focus().angle,10)}
 const full=$('fullMap'),fg=full.getContext('2d',{willReadFrequently:true});let mapTransform=null,mapZoom=1,mapCenter={x:(bounds[0]+bounds[2])/2,z:(bounds[1]+bounds[3])/2};
+let mapMode='3d',map3d=null;
+const mapHost=$('map3dHost');
+function displayMapMode(){
+ const is3d=mapMode==='3d';
+ mapHost.hidden=!is3d;full.hidden=is3d;
+ $('mapModeBtn').textContent=is3d?'2D MAP':'3D MAP';
+ $('mapRotateLeft').hidden=$('mapRotateRight').hidden=!is3d;
+ $('mapNorth').textContent='↑ N';
+}
+function update3d(){
+ if(!map3d){try{
+    map3d=new CityMap3D(mapHost,{world:footprints,data,roads,marks,geo:geoData,onPick:selectMapPoint});
+    mapHost.addEventListener('mapviewchange',e=>{
+       $('mapZoomIn').disabled=e.detail.span<=160;$('mapZoomOut').disabled=e.detail.span>=15000;
+       $('mapNorth').style.transform='rotate('+(-e.detail.azimuth*180/Math.PI)+'deg)';
+    });
+ }catch(error){console.warn('3D map unavailable',error);mapMode='2d';displayMapMode();notify('3D map unavailable. Using the real 2D map.');return false}}
+ map3d.update({position:focus(),selected,route});updateMapReference();return true;
+}
+$('mapModeBtn').onclick=()=>{mapMode=mapMode==='3d'?'2d':'3d';displayMapMode();$('mapNorth').style.transform='';drawFull()};
+$('mapRotateLeft').onclick=()=>{if(map3d){map3d.rotate(-1);drawFull()}};
+$('mapRotateRight').onclick=()=>{if(map3d){map3d.rotate(1);drawFull()}};
 function worldCoord(x,z){return [data.origin[0]-z/110900,data.origin[1]+x/(111320*Math.cos(data.origin[0]*Math.PI/180))];}
 function updateMapReference(){
- const p=selected||focus(),[lat,lon]=worldCoord(p.x,p.z);$('mapCoords').textContent=lat.toFixed(5)+'° N, '+lon.toFixed(5)+'° E';
+ const p=selected||focus(),[lat,lon]=worldCoord(p.x,p.z);$('mapCoords').textContent=lat.toFixed(5)+'° N, '+lon.toFixed(5)+'° E'+(geoData?.terrain?' · '+sampleSurface(geoData.terrain,data.origin,p.x,p.z).toFixed(1)+' m surface elevation':'');
  $('realMapLink').href='https://www.openstreetmap.org/?mlat='+lat.toFixed(6)+'&mlon='+lon.toFixed(6)+'#map='+Math.min(19,Math.round(14+Math.log2(mapZoom)))+'/'+lat.toFixed(6)+'/'+lon.toFixed(6);
 }
 function clampMapCenter(){mapCenter.x=clamp(mapCenter.x,bounds[0],bounds[2]);mapCenter.z=clamp(mapCenter.z,bounds[1],bounds[3]);}
@@ -418,6 +446,7 @@ function mapProjection(){
  mapTransform={ox,oy,ratio};return {w,h,ratio,ox,oy,xp:x=>ox+bx(x)*ratio,yp:z=>oy+bz(z)*ratio};
 }
 function drawFull(){
+ displayMapMode();if(mapMode==='3d'&&update3d())return;
  const {w,h,ratio,ox,oy,xp,yp}=mapProjection(),region={minX:(-ox/ratio)/mapScale+bounds[0],maxX:((w-ox)/ratio)/mapScale+bounds[0],minZ:(-oy/ratio)/mapScale+bounds[1],maxZ:((h-oy)/ratio)/mapScale+bounds[1]};
  fg.fillStyle='#192d2b';fg.fillRect(0,0,w,h);
  if(mapZoom===1){fg.drawImage(mapBase,ox,oy,mapBase.width*ratio,mapBase.height*ratio);}
@@ -441,10 +470,10 @@ function drawFull(){
  $('mapZoomIn').disabled=mapZoom>=16;$('mapZoomOut').disabled=mapZoom<=1;updateMapReference();
 }
 function setMapZoom(z,center){mapZoom=clamp(z,1,16);if(mapZoom===1)mapCenter={x:(bounds[0]+bounds[2])/2,z:(bounds[1]+bounds[3])/2};else if(center)mapCenter={x:center.x,z:center.z};clampMapCenter();drawFull();}
-$('mapZoomIn').onclick=()=>setMapZoom(mapZoom*2,mapZoom===1?(selected||focus()):null);
-$('mapZoomOut').onclick=()=>setMapZoom(mapZoom/2);
-$('mapLocate').onclick=()=>setMapZoom(8,focus());
-$('mapFit').onclick=()=>setMapZoom(1);
+$('mapZoomIn').onclick=()=>{if(mapMode==='3d'&&map3d){map3d.zoom(.65);drawFull()}else setMapZoom(mapZoom*2,mapZoom===1?(selected||focus()):null)};
+$('mapZoomOut').onclick=()=>{if(mapMode==='3d'&&map3d){map3d.zoom(1.55);drawFull()}else setMapZoom(mapZoom/2)};
+$('mapLocate').onclick=()=>{if(mapMode==='3d'&&map3d){map3d.locate(focus());drawFull()}else setMapZoom(8,focus())};
+$('mapFit').onclick=()=>{if(mapMode==='3d'&&map3d){map3d.fit();drawFull()}else setMapZoom(1)};
 function canvasXY(e){const r=full.getBoundingClientRect(),ratio=Math.min(r.width/full.width,r.height/full.height),rw=full.width*ratio,rh=full.height*ratio;return {x:(e.clientX-r.left-(r.width-rw)/2)/ratio,y:(e.clientY-r.top-(r.height-rh)/2)/ratio};}
 function worldAt(x,y){const {ox,oy,ratio}=mapTransform;return{x:(x-ox)/ratio/mapScale+bounds[0],z:(y-oy)/ratio/mapScale+bounds[1]};}
 let mapDrag=null,suppressMapClick=false;
@@ -457,9 +486,10 @@ function routeTo(dest){let from=nearest(focus().x,focus().z,4),to=nearest(dest.x
 function select(dest){selected=dest;$('chosenDest').textContent=dest.name+(dest.approx?' · approximate area':'');$('routeBtn').disabled=false;$('travelBtn').disabled=false;document.querySelectorAll('.dest').forEach(b=>b.classList.toggle('selected',b.dataset.name===dest.name));drawFull()}
 const featuredPlaces=marks.map(m=>({name:m[0],x:m[1],z:m[2],category:m[3],featured:true,approx:m[0]==='Bahawalpur Airport'}));const allPlaces=[...featuredPlaces,...(data.places||[]).filter(p=>!featuredPlaces.some(m=>m.name.toLowerCase()===p[0].toLowerCase()&&Math.hypot(m.x-p[1],m.z-p[2])<60)).map(p=>({name:p[0],x:p[1],z:p[2],category:p[3],source:p[4],approx:data.isApprox(p)}))];
 function destinationList(){let q=($('placeSearch').value||'').trim().toLowerCase(),cat=$('placeCategory').value,results=allPlaces.filter(p=>(!q||(p.name+' '+p.category).toLowerCase().includes(q))&&(!cat||p.category===cat));if(!q&&!cat)results=results.filter(p=>p.featured);else results=results.sort((a,b)=>(Number(a.approx)-Number(b.approx))+(b.name.toLowerCase().startsWith(q)?-2:0)+(a.name.toLowerCase().startsWith(q)?2:0));
- $('destList').replaceChildren();for(let p of results.slice(0,55)){let b=document.createElement('button');b.className='dest';b.dataset.name=p.name;b.innerHTML='<span>◆</span><div></div>';b.querySelector('div').textContent=p.name+(p.approx?' · approx.':'');b.title=p.category+(p.approx?' · source location may be approximate':'');b.classList.toggle('selected',selected?.name===p.name);b.onclick=()=>{if(mapZoom>1)mapCenter={x:p.x,z:p.z};select(p)};$('destList').appendChild(b)}$('resultCount').textContent=results.length+' places'+(results.length>55?' · first 55':'');if(!results.length){let e=document.createElement('p');e.textContent='No matching places.';$('destList').appendChild(e)}}
+ $('destList').replaceChildren();for(let p of results.slice(0,55)){let b=document.createElement('button');b.className='dest';b.dataset.name=p.name;b.innerHTML='<span>◆</span><div></div>';b.querySelector('div').textContent=p.name+(p.approx?' · approx.':'');b.title=p.category+(p.approx?' · source location may be approximate':'');b.classList.toggle('selected',selected?.name===p.name);b.onclick=()=>{if(mapMode==='3d'&&map3d)map3d.locate(p);else if(mapZoom>1)mapCenter={x:p.x,z:p.z};select(p)};$('destList').appendChild(b)}$('resultCount').textContent=results.length+' places'+(results.length>55?' · first 55':'');if(!results.length){let e=document.createElement('p');e.textContent='No matching places.';$('destList').appendChild(e)}}
 $('placeSearch').addEventListener('input',destinationList);$('placeCategory').addEventListener('change',destinationList);destinationList();
-full.addEventListener('click',e=>{if(suppressMapClick){suppressMapClick=false;return;}if(!mapTransform)return;let q=canvasXY(e),{x,z}=worldAt(q.x,q.y),distance=mapZoom>1?Math.max(7,50/mapZoom):100;let m=marks.find(m=>Math.hypot(m[1]-x,m[2]-z)<distance);if(m){select({name:m[0],x:m[1],z:m[2],category:m[3]});return}let pp=allPlaces.reduce((best,p)=>Math.hypot(p.x-x,p.z-z)<Math.hypot(best.x-x,best.z-z)?p:best,{name:'',x:1e9,z:1e9});if(Math.hypot(pp.x-x,pp.z-z)<Math.max(5,55/mapZoom)){select(pp);return}let n=nearest(x,z,3);if(n)select({name:n.s.name||'Selected road',x:n.x,z:n.z})});
+function selectMapPoint(x,z,distance){let m=marks.find(m=>Math.hypot(m[1]-x,m[2]-z)<distance);if(m){select({name:m[0],x:m[1],z:m[2],category:m[3]});return}let pp=allPlaces.reduce((best,p)=>Math.hypot(p.x-x,p.z-z)<Math.hypot(best.x-x,best.z-z)?p:best,{name:'',x:1e9,z:1e9});if(Math.hypot(pp.x-x,pp.z-z)<distance){select(pp);return}let n=nearest(x,z,3);if(n)select({name:n.s.name||'Selected road',x:n.x,z:n.z})}
+full.addEventListener('click',e=>{if(suppressMapClick){suppressMapClick=false;return;}if(!mapTransform)return;let q=canvasXY(e),{x,z}=worldAt(q.x,q.y);selectMapPoint(x,z,mapZoom>1?Math.max(7,50/mapZoom):100)});
 function openMap(){if(state==='ready')return;if(state==='services')closeJobs();if(flightActive)toggleFlight();mapWasPaused=state==='paused';state='map';keys={};$('paused').classList.add('hidden');$('cityMap').classList.remove('hidden');drawFull()}
 function closeMap(){if(state!=='map')return;$('cityMap').classList.add('hidden');state=mapWasPaused?'paused':'running';if(mapWasPaused)$('paused').classList.remove('hidden');keys={}}
 $('mapBtn').onclick=openMap;$('miniExpand').onclick=openMap;$('closeMap').onclick=closeMap;$('pauseMap').onclick=openMap;
