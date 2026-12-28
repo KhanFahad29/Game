@@ -42,12 +42,12 @@ function nearest(x,z,range=0){let best=null,dist=Infinity,ix=Math.floor(x/cell),
 const view=$('viewport');let renderer;
 try{renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});}catch(e){$('loadingText').textContent='WebGL is unavailable. Use a browser with hardware acceleration.';throw e}
 const gl=renderer.getContext(),debug=gl.getExtension('WEBGL_debug_renderer_info'),gpuName=debug?String(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL)):'';const softwareGPU=/swiftshader|llvmpipe|software|lavapipe/i.test(gpuName)||(!gpuName&&navigator.hardwareConcurrency<=4);
-renderer.setPixelRatio(softwareGPU?.65:Math.min(devicePixelRatio,.92));renderer.setSize(view.clientWidth,view.clientHeight);renderer.shadowMap.enabled=!softwareGPU;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.03;view.appendChild(renderer.domElement);renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();$('loadingText').textContent='Graphics device lost. Reload or choose Performance mode.';document.getElementById('graphicsAlert').hidden=false;});renderer.domElement.addEventListener('webglcontextrestored',()=>{document.getElementById('graphicsAlert').hidden=true;});
+renderer.setPixelRatio(softwareGPU?.82:Math.min(devicePixelRatio,1.10));renderer.setSize(view.clientWidth,view.clientHeight);renderer.shadowMap.enabled=!softwareGPU;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.03;view.appendChild(renderer.domElement);renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();$('loadingText').textContent='Graphics device lost. Reload or choose Performance mode.';document.getElementById('graphicsAlert').hidden=false;});renderer.domElement.addEventListener('webglcontextrestored',()=>{document.getElementById('graphicsAlert').hidden=true;});
 const scene=new THREE.Scene();scene.background=texCanvas(4,512,(g,w,h)=>{let d=g.createLinearGradient(0,0,0,h);d.addColorStop(0,"#76b7dc");d.addColorStop(.48,"#c2dbea");d.addColorStop(.75,"#e5e6d7");d.addColorStop(1,"#ddcfad");g.fillStyle=d;g.fillRect(0,0,w,h)});scene.fog=new THREE.FogExp2(0xd2d9cd,.00165);
 const camera=new THREE.PerspectiveCamera(65,view.clientWidth/view.clientHeight,.08,1550);scene.add(camera);
 const hemi=new THREE.HemisphereLight(0xd7edff,0x9f9277,1.65);scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xffead0,3.2);scene.add(sun,sun.target);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-65,right:65,top:65,bottom:-65,near:1,far:240});sun.shadow.bias=-.00015;sun.shadow.normalBias=.045;sun.shadow.radius=3;
-const atmosphere=createAtmosphere(renderer,scene,sun,hemi),cockpit=createCockpit(camera),sound=engineSound(),cinematic=createCinematicRenderer(renderer);let lowQuality=softwareGPU,qualityMode=softwareGPU?'performance':'balanced';cinematic.setEnabled(false);renderer.shadowMap.enabled=!softwareGPU;sun.shadow.mapSize.set(1024,1024);
+const atmosphere=createAtmosphere(renderer,scene,sun,hemi),cockpit=createCockpit(camera),sound=engineSound(),cinematic=createCinematicRenderer(renderer);let lowQuality=softwareGPU,qualityMode=softwareGPU?'performance':'balanced';cinematic.setEnabled(false);renderer.shadowMap.enabled=!softwareGPU;sun.shadow.mapSize.set(1536,1536);
 function texCanvas(w,h,fn){let c=document.createElement('canvas');c.width=w;c.height=h;fn(c.getContext('2d',{willReadFrequently:true}),w,h);let t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t}
 const soilTex=texCanvas(512,512,(g,w,h)=>{
  g.fillStyle='#b1a287';g.fillRect(0,0,w,h);
@@ -58,13 +58,17 @@ const soilTex=texCanvas(512,512,(g,w,h)=>{
 soilTex.wrapS=soilTex.wrapT=THREE.RepeatWrapping;soilTex.repeat.set(1900,1900);
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(16000,16000),new THREE.MeshStandardMaterial({map:soilTex,roughness:1}));ground.rotation.x=-Math.PI/2;ground.position.y=-.28;ground.receiveShadow=true;scene.add(ground);
 const roadTextures=createRoadTextures();
+await roadTextures.loadDetail();
+if(roadTextures.soil){ground.material.map=roadTextures.soil;ground.material.map.repeat.set(3200,3200);ground.material.needsUpdate=true;soilTex.dispose();}
 const airport=buildAirport(scene,roadTextures);
 const roadMat=new THREE.MeshStandardMaterial({map:roadTextures.asphalt,bumpMap:roadTextures.asphalt,bumpScale:.020,color:0xcac9c5,roughness:.90,metalness:.04,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
 applySurfaceMaps(roadMat,'road');
 const shoulderMat=new THREE.MeshStandardMaterial({map:roadTextures.paving,roughness:.95,color:0xd2c8b4}),lineMat=new THREE.MeshStandardMaterial({color:0xe5e0ce,roughness:.8,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3});
 const markingTex=texCanvas(64,64,(g,w,h)=>{g.fillStyle='#e5e0ce';g.fillRect(0,0,w,h);for(let i=0;i<380;i++){g.fillStyle=rand()<.6?'#726f6537':'#b8b09d70';g.fillRect(rand()*w,rand()*h,1+rand()*3,1+rand()*2)}});markingTex.wrapS=markingTex.wrapT=THREE.RepeatWrapping;lineMat.map=markingTex;lineMat.color.set(0xffffff);
+const sidewalkMat=new THREE.MeshStandardMaterial({map:roadTextures.paving,roughness:.96,color:0xbeb9ab});
+const curbMat=new THREE.MeshStandardMaterial({map:roadTextures.concrete||null,color:0xb0a99a,roughness:.92,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4});
 const edgeMat=new THREE.MeshStandardMaterial({color:0xbcb9aa,roughness:.92,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4});
-let asphaltVerts=[],shoulderVerts=[],lineVerts=[],edges=[],curbVerts=[],roadWear=[],drainPoints=[];
+let asphaltVerts=[],shoulderVerts=[],lineVerts=[],edges=[],curbVerts=[],curbSides=[],walkVerts=[],roadWear=[],drainPoints=[];
 function nearParallel(s,x,z){
  const list=roadGrid.get(key(x,z))||[];
  for(const o of list){if(o===s||o.kind<2||Math.abs(o.dx*s.dx+o.dz*s.dz)<.94)continue;
@@ -73,6 +77,7 @@ function nearParallel(s,x,z){
  }return false;
 }
 function quad(arr,x1,z1,x2,z2,half,y){let dx=x2-x1,dz=z2-z1,l=Math.hypot(dx,dz);if(l<.02)return;let nx=-dz/l*half,nz=dx/l*half;arr.push(x1+nx,y,z1+nz,x2+nx,y,z2+nz,x2-nx,y,z2-nz,x1+nx,y,z1+nz,x2-nx,y,z2-nz,x1-nx,y,z1-nz)}
+function curbFace(arr,ax,az,bx,bz,y0,y1){arr.push(ax,y0,az,bx,y0,bz,bx,y1,bz,ax,y0,az,bx,y1,bz,ax,y1,az)}
 function disk(arr,x,z,r,y){for(let i=0;i<9;i++){let a=i/9*TAU,b=(i+1)/9*TAU;arr.push(x,y,z,x+Math.sin(a)*r,y,z+Math.cos(a)*r,x+Math.sin(b)*r,y,z+Math.cos(b)*r)}}
 for(let s of segments){quad(shoulderVerts,s.ax,s.az,s.bx,s.bz,s.half+(s.kind>=3?1.06:s.kind>=1?.56:.2),.045);quad(asphaltVerts,s.ax,s.az,s.bx,s.bz,s.half,.095);
  if(s.kind>=3&&s.len>8){for(let side of [-1,1]){
@@ -80,7 +85,12 @@ for(let s of segments){quad(shoulderVerts,s.ax,s.az,s.bx,s.bz,s.half+(s.kind>=3?
   if(nearParallel(s,mx,mz))continue;
   const a=graph[s.a].adj.length>2?Math.min(4,s.len*.28):0,b=graph[s.b].adj.length>2?Math.min(4,s.len*.28):0;
   if(s.len>a+b+1){
-   quad(curbVerts,s.ax+cx+s.dx*a,s.az+cz+s.dz*a,s.bx+cx-s.dx*b,s.bz+cz-s.dz*b,.12,.153);
+   const ax=s.ax+cx+s.dx*a,az=s.az+cz+s.dz*a,bx=s.bx+cx-s.dx*b,bz=s.bz+cz-s.dz*b;
+   quad(curbVerts,ax,az,bx,bz,.12,.153);
+   const nx=-s.dz*side,nz=s.dx*side;
+   curbFace(curbSides,ax-nx*.12,az-nz*.12,bx-nx*.12,bz-nz*.12,.096,.153);
+   curbFace(curbSides,ax+nx*.12,az+nz*.12,bx+nx*.12,bz+nz*.12,.046,.153);
+   quad(walkVerts,ax+nx*.51,az+nz*.51,bx+nx*.51,bz+nz*.51,.40,.139);
    if(s.kind===4){const dx=-s.dz*side*(s.half-.18),dz=s.dx*side*(s.half-.18);quad(edges,s.ax+dx+s.dx*a,s.az+dz+s.dz*a,s.bx+dx-s.dx*b,s.bz+dz-s.dz*b,.045,.129);}
   }
   if(s.len>16&&drainPoints.length<1800&&Math.abs(Math.round(s.ax+s.az))%3===0)drainPoints.push({x:mx+s.dz*side*.32,z:mz-s.dx*side*.32,angle:Math.atan2(s.dz,s.dx)});
@@ -89,9 +99,10 @@ for(let s of segments){quad(shoulderVerts,s.ax,s.az,s.bx,s.bz,s.half+(s.kind>=3?
  if(s.kind>=3&&s.len>1.5&&!nearParallel(s,(s.ax+s.bx)/2,(s.az+s.bz)/2)){let phase=((s.ax+s.az)%8+8)%8;for(let t=-phase;t<s.len;t+=8){let a=Math.max(0,t),b=Math.min(s.len,t+3.6);if(graph[s.a].adj.length>2)a=Math.max(a,2.6);if(graph[s.b].adj.length>2)b=Math.min(b,s.len-2.6);if(b-a>.7)quad(lineVerts,s.ax+s.dx*a,s.az+s.dz*a,s.ax+s.dx*b,s.az+s.dz*b,.055,.126)}}
 }
 for(let v of graph){let max=0;for(let e of v.adj)max=Math.max(max,e.s.half);if(max){disk(shoulderVerts,v.x,v.z,max+.4,.046);disk(asphaltVerts,v.x,v.z,max,.096)}}
-function groundMesh(vertices,mat){let geom=new THREE.BufferGeometry();geom.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));let uv=[];const scale=mat===shoulderMat?1.4:mat===lineMat?1.1:7.5;for(let i=0;i<vertices.length;i+=3)uv.push(vertices[i]/scale,vertices[i+2]/scale);geom.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geom.computeVertexNormals();geom.computeBoundingSphere();let m=new THREE.Mesh(geom,mat);m.material.side=THREE.DoubleSide;m.material.needsUpdate=true;m.receiveShadow=true;scene.add(m);return m}
+
+function groundMesh(vertices,mat){let geom=new THREE.BufferGeometry();geom.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));let uv=[];const scale=mat===roadMat?2.6:mat===shoulderMat||mat===sidewalkMat?1.35:mat===curbMat?1.1:mat===lineMat?1.1:7.5;for(let i=0;i<vertices.length;i+=3)uv.push(vertices[i]/scale,(vertices[i+2]+(mat===curbMat?vertices[i+1]*.65:0))/scale);geom.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geom.computeVertexNormals();geom.computeBoundingSphere();let m=new THREE.Mesh(geom,mat);m.material.side=THREE.DoubleSide;m.material.needsUpdate=true;m.receiveShadow=true;scene.add(m);return m}
 function chunkGround(vertices,mat){const tiles=new Map();for(let i=0;i<vertices.length;i+=9){const k=Math.floor(vertices[i]/200)+','+Math.floor(vertices[i+2]/200);if(!tiles.has(k))tiles.set(k,[]);let a=tiles.get(k);for(let j=0;j<9;j++)a.push(vertices[i+j])}for(const a of tiles.values())groundMesh(a,mat)}
-chunkGround(roadWear,new THREE.MeshBasicMaterial({color:0x9d8c73,transparent:true,opacity:.11,depthWrite:false}));chunkGround(shoulderVerts,shoulderMat);chunkGround(asphaltVerts,roadMat);chunkGround(lineVerts,lineMat);chunkGround(edges,edgeMat);chunkGround(curbVerts,new THREE.MeshStandardMaterial({color:0xb0a99a,roughness:.92,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4}));asphaltVerts=shoulderVerts=lineVerts=edges=curbVerts=null;
+chunkGround(roadWear,new THREE.MeshBasicMaterial({color:0x9d8c73,transparent:true,opacity:.11,depthWrite:false}));chunkGround(shoulderVerts,shoulderMat);chunkGround(asphaltVerts,roadMat);chunkGround(lineVerts,lineMat);chunkGround(edges,edgeMat);chunkGround(walkVerts,sidewalkMat);chunkGround(curbVerts,curbMat);chunkGround(curbSides,curbMat);asphaltVerts=shoulderVerts=lineVerts=edges=curbVerts=curbSides=walkVerts=null;
 // Flush drainage grates placed just inside the road edge; no raised collision obstacles.
 const drainTexture=texCanvas(128,64,(g,w,h)=>{g.fillStyle='#756e60';g.fillRect(0,0,w,h);g.fillStyle='#2b2c28';g.fillRect(5,5,w-10,h-10);for(let i=0;i<10;i++){g.fillStyle='#656559';g.fillRect(9+i*11,8,5,h-16);g.fillStyle='#969181';g.fillRect(9+i*11,8,1,h-16);}g.strokeStyle='#aaa18d';g.lineWidth=2;g.strokeRect(3,3,w-6,h-6)});
 const drainMat=new THREE.MeshStandardMaterial({map:drainTexture,roughness:.85,metalness:.23});
@@ -542,12 +553,12 @@ function hud(){updateServiceHUD();let speed=Math.round(Math.abs(focus().speed)*3
  if(flightActive){const info=airport.flightInfo;$('roadName').textContent='Bahawalpur Airport';$('navDetail').textContent=info.phase+' · '+Math.round(info.altitude)+' m altitude';$('speed').textContent=Math.round(info.speed*3.6);$('gear').textContent='FL';$('speedLimit').textContent='AIR';}else if(!routeDest&&close&&cd<35)$('navDetail').textContent=close[0];mini()}
 function resize(){let w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,h);camera.aspect=w/h;camera.fov=w<h?73:65;camera.updateProjectionMatrix();render(.016)}
 window.addEventListener('resize',resize);resize();
-$('startBtn').disabled=false;$('loadingText').textContent='Real 3D city loaded · New night, mist and wet-road graphics';$('startBtn').onclick=()=>{state='running';sound.init();$('welcome').classList.add('hidden');keys={};notify('WASD to drive · T lighting · V weather · M map')};
+$('startBtn').disabled=false;$('loadingText').textContent='Real 3D city loaded · 3D architectural details and upgraded street materials';$('startBtn').onclick=()=>{state='running';sound.init();$('welcome').classList.add('hidden');keys={};notify('WASD to drive · T lighting · V weather · M map')};
 $('timeBtn').onclick=toggleTime;$('weatherBtn').onclick=toggleWeather;$('lightBtn').onclick=toggleLights;$('soundBtn').onclick=()=>{const on=sound.toggle();$('soundBtn').textContent=on?'SOUND ON':'SOUND OFF';$('soundBtn').setAttribute('aria-pressed',String(on))};applyVisualControls();
 let lastDraw=0,slowFrames=0,manualQuality=false,showLabels=false;
 function setQuality(mode,explicit=false){
  qualityMode=mode;lowQuality=mode==='performance';if(explicit){manualQuality=true;slowFrames=0;}
- renderer.setPixelRatio(lowQuality?.66:mode==='balanced'?.92:Math.min(devicePixelRatio,1.15));renderer.setSize(view.clientWidth,view.clientHeight);renderer.shadowMap.enabled=mode!=='performance'&&!softwareGPU;sun.shadow.map?.dispose();sun.shadow.map=null;sun.shadow.mapSize.set(mode==='cinematic'?2048:1024,mode==='cinematic'?2048:1024);renderer.shadowMap.needsUpdate=true;realWorld.setLighting(atmosphere.mode,atmosphere.rain,renderer.shadowMap.enabled);camera.far=lowQuality?720:1550;camera.updateProjectionMatrix();cinematic.setEnabled(mode==='cinematic');realWorld.setQuality(lowQuality);realWorld.update(focus().x,focus().z,true);scene.fog.density=atmosphere.mist?.0105:lowQuality?.0034:atmosphere.rain?.0038:.00165;$('qualityStatus').textContent=mode==='cinematic'?'Cinematic graphics':mode==='balanced'?'Balanced graphics':'Performance graphics';$('qualitySelect').value=mode;if(state==='paused')render(.016);
+ renderer.setPixelRatio(lowQuality?.82:mode==='balanced'?Math.min(devicePixelRatio,1.10):Math.min(devicePixelRatio,1.5));renderer.setSize(view.clientWidth,view.clientHeight);renderer.shadowMap.enabled=mode!=='performance'&&!softwareGPU;sun.shadow.map?.dispose();sun.shadow.map=null;sun.shadow.mapSize.set(mode==='cinematic'?2048:1536,mode==='cinematic'?2048:1536);renderer.shadowMap.needsUpdate=true;realWorld.setLighting(atmosphere.mode,atmosphere.rain,renderer.shadowMap.enabled);camera.far=lowQuality?720:1550;camera.updateProjectionMatrix();cinematic.setEnabled(mode==='cinematic');realWorld.setQuality(lowQuality);realWorld.update(focus().x,focus().z,true);scene.fog.density=atmosphere.mist?.0105:lowQuality?.0034:atmosphere.rain?.0038:.00165;$('qualityStatus').textContent=mode==='cinematic'?'Cinematic graphics':mode==='balanced'?'Balanced graphics':'Performance graphics';$('qualitySelect').value=mode;if(state==='paused')render(.016);
 }
 $('flightBtn').onclick=()=>{if(state==='running')toggleFlight()};$('vehicleBtn').onclick=()=>{let types=Object.keys(vehicleModels);changeVehicle(types[(types.indexOf(vehicleType)+1)%types.length])};$('vehicleSelect').onchange=e=>changeVehicle(e.target.value);
 $('qualitySelect').onchange=e=>setQuality(e.target.value,true);$('labelBtn').onclick=()=>{showLabels=!showLabels;realWorld.setLabels(showLabels);$('labelBtn').textContent=showLabels?'PLACE TAGS ON':'PLACE TAGS OFF';$('labelBtn').setAttribute('aria-pressed',String(showLabels));if(state==='paused')render(.016);};

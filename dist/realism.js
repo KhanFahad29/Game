@@ -165,7 +165,7 @@ export function createAtmosphere(renderer,scene,sun,hemi){
  }`});
  const sky=new THREE.Mesh(new THREE.SphereGeometry(1250,36,20),mat);sky.frustumCulled=false;sky.renderOrder=-100;scene.add(sky);scene.background=null;
  const conditions=[
-  {label:'Day',top:'#2f8dc9',horizon:'#d9e6e9',fog:'#d5dcd7',sun:'#fff3df',sunPower:3.55,hemi:.98,env:.72,exposure:1.09,dir:[-.56,.67,-.49],night:0},
+  {label:'Day',top:'#3d8ec5',horizon:'#d9e1e2',fog:'#d0d8d6',sun:'#fff1d5',sunPower:3.15,hemi:.83,env:.82,exposure:1.10,dir:[-.56,.67,-.49],night:0},
   {label:'Sunset',top:'#526d9c',horizon:'#e2af78',fog:'#d2a791',sun:'#ffb56c',sunPower:2.1,hemi:.75,env:.45,exposure:1.08,dir:[-.86,.24,-.45],night:0},
   {label:'Night',top:'#070e24',horizon:'#293f54',fog:'#202d3b',sun:'#b1c8f4',sunPower:.33,hemi:.37,env:.24,exposure:1.14,dir:[.23,.74,-.63],night:1}
  ];
@@ -199,7 +199,16 @@ export function createRoadTextures(){
  const paving=canvasTexture(256,256,(g,w,h)=>{
   g.fillStyle='#a69983';g.fillRect(0,0,w,h);for(let row=0;row<8;row++){for(let col=-1;col<5;col++){let x=col*64+(row%2)*32,y=row*32,v=130+Math.floor(rand()*35);g.fillStyle='rgb('+v+','+(v-9)+','+(v-24)+')';g.fillRect(x+1,y+1,62,30);g.fillStyle='#ded7be44';g.fillRect(x+1,y+1,62,2);}}
   for(let i=0;i<6500;i++){g.fillStyle=rand()<.5?'#1c211c17':'#f6f0e518';g.fillRect(rand()*w,rand()*h,1+rand()*2,1+rand()*3);}
- },true);return {asphalt,paving};
+ },true);
+ const result={asphalt,paving,concrete:null,soil:null};
+ result.loadDetail=async()=>{try{
+  const img=new Image();img.src='./assets/punjab-road-materials.webp';await img.decode();
+  const w=img.naturalWidth/2,h=img.naturalHeight/2;
+  const tile=(x,y)=>canvasTexture(512,512,g=>g.drawImage(img,x*w+3,y*h+3,w-6,h-6,0,0,512,512),true);
+  result.asphalt=tile(0,0);result.paving=tile(1,0);result.concrete=tile(0,1);result.soil=tile(1,1);
+  asphalt.dispose();paving.dispose();
+ }catch(e){console.warn('Road material atlas unavailable; using procedural surfaces',e)}};
+ return result;
 }
 export function createCockpit(camera){
  const g=new THREE.Group();camera.add(g);const black=material(0x202324,.91),trim=material(0x3f4240,.63),leather=material(0x171a1d,.96);

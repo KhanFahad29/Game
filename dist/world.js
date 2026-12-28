@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import {applySurfaceMaps} from './environment-fx.js';
+import {facadePlan,facadeBatches,buildFacade,facadeMaterials,loadFacadeDetails,addFacadeMeshes} from './facade-detail.js';
 export async function readFootprints(){
  const r=await fetch('./world.dat');if(!r.ok)throw Error('Building footprint data is unavailable');
  if(typeof DecompressionStream==='undefined')throw Error('This browser cannot open the compressed city geometry. Update your browser.');
@@ -32,6 +33,7 @@ const plainMats=Array.from({length:4},(_,i)=>new THREE.MeshStandardMaterial({map
 const wallMats=Array.from({length:9},(_,i)=>new THREE.MeshStandardMaterial({map:wallTexture(i%5),roughness:.90,side:THREE.DoubleSide}));
 // The source gives footprint shape; the facade atlas is a locally inspired illustration.
 const streetMats=Array.from({length:6},(_,i)=>new THREE.MeshStandardMaterial({map:wallTexture(i<3?i:3+i%2),roughness:.92,side:THREE.DoubleSide}));
+const detailMats=facadeMaterials();
 let streetAtlasReady=false;
 export async function loadFacadeAtlas(){
  const materials=(async()=>{try{
@@ -58,7 +60,7 @@ export async function loadFacadeAtlas(){
  const img=new Image();img.src=url;await img.decode();let w=img.naturalWidth/2,h=img.naturalHeight/2;
  for(let i=0;i<positions.length;i++){const [x,y]=positions[i],idx=atlasIdx?5+i:i;const t=texture(512,512,g=>g.drawImage(img,x*w,y*h,w,h,0,0,512,512));wallMats[idx].map.dispose();wallMats[idx].map=t;wallMats[idx].bumpMap=t;wallMats[idx].bumpScale=.025;wallMats[idx].color.set([0xf3ead9,0xd9c2b0,0xcad0ce,0xeadeca,0xe9d5c3,0xe9ebd9,0xe3d4b9,0xe4ddd0,0xe0d5bc][idx]);wallMats[idx].needsUpdate=true;}
  }catch(e){console.warn('Phototexture unavailable; using procedural facades.',e);}}));
- await Promise.all([streets,materials]);
+ await Promise.all([streets,materials,loadFacadeDetails(detailMats)]);
  for(const m of [...wallMats,...streetMats])applySurfaceMaps(m,'facade');
  for(const m of plainMats)applySurfaceMaps(m,'wall');
  applySurfaceMaps(roofMat,'roof');
@@ -112,14 +114,14 @@ export function buildWorldScene(scene,world,data,findRoad){
  for(const p of data.railways||[])for(let i=1;i<p.length;i++){let a=p[i-1],b=p[i];strip(railV,railUV,a,b,1.6,-.12);for(let offset of [-.73,.73]){let dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz)||1,nx=-dz/l*offset,nz=dx/l*offset;strip(steelV,steelUV,[a[0]+nx,a[1]+nz],[b[0]+nx,b[1]+nz],.065,.08)}}
  for(let [v,uv,mat] of [[railV,railUV,gravelMat],[steelV,steelUV,steelMat]])if(v.length)parkGroup.add(new THREE.Mesh(wallGeometry(v,uv),mat));
  const markerMaterials=new Map();let labels=false;let buildingNight=false;const signMats=new Set();
- const sharedMaterials=new Set([...wallMats,...plainMats,...streetMats,sunShadowMat,roofMat,concrete,grassMat,waterMat,gravelMat,steelMat,shadowMat,baseMat]);
+ const sharedMaterials=new Set([...wallMats,...plainMats,...streetMats,sunShadowMat,roofMat,concrete,grassMat,waterMat,gravelMat,steelMat,shadowMat,baseMat,...Object.values(detailMats)]);
  function releaseTile(t){const mats=new Set();scene.remove(t.group);t.group.traverse(o=>{if(o.isMesh){o.geometry.dispose();if(o.isInstancedMesh)o.dispose();let a=Array.isArray(o.material)?o.material:[o.material];for(let m of a)if(m&&!sharedMaterials.has(m))mats.add(m)}if(o.isSprite){const m=o.material,k=o.userData.place[0]+'|'+o.userData.place[3];m.userData.refs=(m.userData.refs||1)-1;if(m.userData.refs<=0){m.map?.dispose();m.dispose();markerMaterials.delete(k)}}});
  for(let m of mats){signMats.delete(m);m.map?.dispose();m.dispose()}
  }
  function decode(k,row){let [ix,iz]=k.split(',').map(Number),poly=[];for(let j=2;j<row.length;j+=2)poly.push([row[j]/Q,row[j+1]/Q]);return{h:row[0]/10,style:row[1],p:poly,ix,iz}}
  function chunk(k){
   if(active.has(k)||!geoTiles[k])return;let [ix,iz]=k.split(',').map(Number),x0=ix*TILE,z0=iz*TILE,group=new THREE.Group();group.position.set(x0,0,z0);scene.add(group);
-  let walls=Array.from({length:19},()=>({v:[],uv:[],colors:[],seeds:[]})),rv=[],ru=[],shadowV=[],shadowUV=[],sunV=[],sunColors=[],boxes=[],footprints=[],parapetV=[],parapetUV=[],baseV=[],baseUV=[],capV=[],capUV=[],archV=[],archUV=[];
+  let walls=Array.from({length:19},()=>({v:[],uv:[],colors:[],seeds:[]})),rv=[],ru=[],shadowV=[],shadowUV=[],sunV=[],sunColors=[],boxes=[],footprints=[],parapetV=[],parapetUV=[],baseV=[],baseUV=[],capV=[],capUV=[],archV=[],archUV=[],details=facadeBatches();let detailedCount=0;
   for(let row of geoTiles[k]){
    let {p,h,style}=decode(k,row),cx=p.reduce((s,v)=>s+v[0],0)/p.length,cz=p.reduce((s,v)=>s+v[1],0)/p.length;
    if(replacedFootprint(data.landmarks,x0+cx,z0+cz))continue;
@@ -132,14 +134,18 @@ export function buildWorldScene(scene,world,data,findRoad){
     if(inside(mx+nx*.2,mz+nz*.2,p)){nx=-nx;nz=-nz}
     let front=facing&&facing.d<Math.min(16,facing.s.half+8.0)&&len>2.5&&((facing.x-x0-mx)*nx+(facing.z-z0-mz)*nz)>.3;
     const cell=front&&streetAtlasReady?frontStyle(style,h,variant):-1,photoreal=cell>=0;
-    let w=walls[photoreal?13+cell:front?materialIndex:9+variant];
+    const clearance=front?facing.d-facing.s.half:0;
+    const facade=front&&facing.s.kind>=2&&detailedCount<72?facadePlan(len,h,style,cx*17.31+cz*23.77+ix*53+iz*89+i*5.2,clearance):null;
+    const plainIndex=style===1||style===3?2:variant===2?1:variant===3?3:0;
+    let w=walls[facade?9+plainIndex:photoreal?13+cell:front?materialIndex:9+variant];
     // Whole storeys stay whole: no cropped doorways or vertically repeated balconies.
     const U=photoreal?Math.max(1,Math.round(len/(cell<2?4.9:7.4))):front?Math.max(.65,Math.round(len/8.5)):len/(variant===2?3.8:4.8);
     const V=photoreal?1:front?Math.max(1,Math.round(h/floorH)):h/(variant===2?3.8:4.8);
     if(nx*sunShadowDirection.x+nz*sunShadowDirection.y>.08)shadowStrip(sunV,sunColors,A,B,sunShadowDirection.x,sunShadowDirection.y,Math.min(h,18));
 
     let pts=[[A[0],-.25,A[1],0,0],[B[0],-.25,B[1],U,0],[B[0],h,B[1],U,V],[A[0],h,A[1],0,V]];
-    for(let t of [0,1,2,0,2,3]){let q=pts[t];w.v.push(q[0],q[1],q[2]);w.uv.push(q[3],q[4]);const v=(.94+(variant-1.5)*.025)*(q[1]<1?.82:1);w.colors.push(v,v,v);w.seeds.push((Math.abs(Math.sin(cx*18.31+cz*71.43+ix*8.53+iz*4.39+i*2.7))*1000)%1)}
+    if(facade){buildFacade(facade,A,B,nx,nz,w,details,.94+(variant-1.5)*.025);detailedCount++;}
+    else for(let t of [0,1,2,0,2,3]){let q=pts[t];w.v.push(q[0],q[1],q[2]);w.uv.push(q[3],q[4]);const v=(.94+(variant-1.5)*.025)*(q[1]<1?.82:1);w.colors.push(v,v,v);w.seeds.push((Math.abs(Math.sin(cx*18.31+cz*71.43+ix*8.53+iz*4.39+i*2.7))*1000)%1)}
     if(len>1.5&&h>2.6){
      // Physical sills and roof coping yield a real silhouette and baked contact shadows even without GPU shadows.
      let off=.17,AA=[A[0]+nx*off,A[1]+nz*off],BB=[B[0]+nx*off,B[1]+nz*off];
@@ -152,7 +158,7 @@ export function buildWorldScene(scene,world,data,findRoad){
      // Narrow contact shadow beyond the foundation.
      let ss=[[A[0],.138,A[1]],[B[0],.138,B[1]],[B[0]+nx*.43,.138,B[1]+nz*.43],[A[0]+nx*.43,.138,A[1]+nz*.43]];for(let q of tris){shadowV.push(...ss[q]);shadowUV.push(0,0)}
      // Render actual wall ledges/cornices at the story break, aligning the 3D shape with the photograph.
-     if(photoreal&&cell>=2&&h>4.4&&facing.d>facing.s.half+.35){
+     if(!facade&&photoreal&&cell>=2&&h>4.4&&facing.d>facing.s.half+.35){
       const y=h*.52,depth=cell===2?.38:.19;
       const a=[A[0]+nx*depth,A[1]+nz*depth],b=[B[0]+nx*depth,B[1]+nz*depth];
       for(const face of [[[A[0],y,A[1]],[B[0],y,B[1]],[b[0],y,b[1]],[a[0],y,a[1]]],[[a[0],y-.11,a[1]],[b[0],y-.11,b[1]],[b[0],y,b[1]],[a[0],y,a[1]]]]){
@@ -161,7 +167,7 @@ export function buildWorldScene(scene,world,data,findRoad){
      }
     }
     // Small masonry arch surrounds on selected heritage-district street edges.
-    if(front&&!photoreal&&style===1&&len>=3.2&&h>3.1&&facing.d>facing.s.half+.75&&Math.hypot(x0+cx-data.landmarks[0][1],z0+cz-data.landmarks[0][2])<430){
+    if(!facade&&front&&!photoreal&&style===1&&len>=3.2&&h>3.1&&facing.d>facing.s.half+.75&&Math.hypot(x0+cx-data.landmarks[0][1],z0+cz-data.landmarks[0][2])<430){
       let count=Math.min(3,Math.max(1,Math.floor(len/3.6))),bay=len/count,dx=(B[0]-A[0])/len,dz=(B[1]-A[1])/len;
       const point=(u,y,depth=.09)=>[A[0]+dx*u+nx*depth,y,A[1]+dz*u+nz*depth];
       const face=(a,b,c,d)=>{for(let p of [a,b,c,a,c,d]){archV.push(...p);archUV.push(p[0]/2+p[2]/2,p[1]/2)}};
@@ -176,6 +182,7 @@ export function buildWorldScene(scene,world,data,findRoad){
    boxes.push({cx,cz,h,maxX,minX,maxZ,minZ,style,p});
   }
   for(let i=0;i<walls.length;i++){let w=walls[i];if(w.v.length){let geo=wallGeometry(w.v,w.uv);geo.setAttribute('color',new THREE.Float32BufferAttribute(w.colors,3));geo.setAttribute('facadeSeed',new THREE.Float32BufferAttribute(w.seeds,1));let mat=i<9?wallMats[i]:i<13?plainMats[i-9]:streetMats[i-13];mat.vertexColors=true;let m=new THREE.Mesh(geo,mat);m.receiveShadow=true;m.castShadow=true;group.add(m)}}
+  addFacadeMeshes(group,details,detailMats);
   if(rv.length){let m=new THREE.Mesh(wallGeometry(rv,ru),roofMat);m.receiveShadow=true;m.castShadow=true;group.add(m)}
   if(parapetV.length){let m=new THREE.Mesh(wallGeometry(parapetV,parapetUV),concrete);m.receiveShadow=true;group.add(m)}
   if(capV.length){let m=new THREE.Mesh(wallGeometry(capV,capUV),concrete);m.receiveShadow=true;group.add(m)}
@@ -246,5 +253,5 @@ export function buildWorldScene(scene,world,data,findRoad){
   g.fillStyle='#97aca083';for(let [k,arr] of Object.entries(geoTiles)){let [ix,iz]=k.split(',').map(Number),x0=ix*TILE,z0=iz*TILE;if(region&&(x0>region.maxX+TILE||x0+TILE<region.minX-TILE||z0>region.maxZ+TILE||z0+TILE<region.minZ-TILE))continue;g.beginPath();for(let row of arr){for(let i=2;i<row.length;i+=2){let x=bx(x0+row[i]/Q),z=bz(z0+row[i+1]/Q);i===2?g.moveTo(x,z):g.lineTo(x,z)}g.closePath()}g.fill()}
   g.strokeStyle='#d0b48f';g.lineWidth=1;for(let p of data.railways||[]){g.beginPath();p.forEach(([x,z],i)=>i?g.lineTo(bx(x),bz(z)):g.moveTo(bx(x),bz(z)));g.stroke()}
  }
- return{update,collision,staticCollision,drawMap,count:world.count,setLabels(v){labels=v;},setLighting(mode,raining,gpu){buildingNight=mode===2;for(const m of [...wallMats,...streetMats])m.emissiveIntensity=buildingNight?1.75:0;for(const m of signMats)m.emissiveIntensity=buildingNight?.65:0;sunShadowMat.opacity=mode===2?0:raining?.035:gpu?.075:mode===1?.17:.28;shadowMat.opacity=mode===2?.12:raining?.16:.25;},setQuality(low){radius=low?1:2;lastKey='';if(low){for(let [kk,t] of active){releaseTile(t);active.delete(kk)}}}};
+ return{update,collision,staticCollision,drawMap,count:world.count,setLabels(v){labels=v;},setLighting(mode,raining,gpu){buildingNight=mode===2;detailMats.lit.emissiveIntensity=buildingNight?1.35:0;for(const m of [...wallMats,...streetMats])m.emissiveIntensity=buildingNight?.38:0;for(const m of signMats)m.emissiveIntensity=buildingNight?.65:0;sunShadowMat.opacity=mode===2?0:raining?.035:gpu?.075:mode===1?.17:.28;shadowMat.opacity=mode===2?.12:raining?.16:.25;},setQuality(low){radius=low?1:2;lastKey='';if(low){for(let [kk,t] of active){releaseTile(t);active.delete(kk)}}}};
 }
