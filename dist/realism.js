@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import {batchStaticMeshes} from './mesh-batch.js';
+import {createNightEnvironment} from './environment-fx.js';
 
 const TAU=Math.PI*2,clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
 export function canvasTexture(w,h,paint,repeat=false){
@@ -144,7 +145,7 @@ export function createAtmosphere(renderer,scene,sun,hemi){
    const glow=g.createRadialGradient(w*.32,h*.3,4,w*.32,h*.3,95);glow.addColorStop(0,'#fffce7');glow.addColorStop(.12,'#fff3d4');glow.addColorStop(1,'rgba(255,220,180,0)');g.fillStyle=glow;g.fillRect(0,0,w,h);
    for(let i=0;i<12;i++){let x=(i*137)%w,y=h*.32+(i*17)%50;let cloud=g.createRadialGradient(x,y,4,x,y,53);cloud.addColorStop(0,'#e9e7dc88');cloud.addColorStop(1,'#ffffff00');g.fillStyle=cloud;g.fillRect(x-55,y-55,110,110);}
  });env.mapping=THREE.EquirectangularReflectionMapping;
- const pmrem=new THREE.PMREMGenerator(renderer);const rt=pmrem.fromEquirectangular(env);scene.environment=rt.texture;scene.environmentIntensity=.68;pmrem.dispose();env.dispose();
+ const pmrem=new THREE.PMREMGenerator(renderer);const rt=pmrem.fromEquirectangular(env);scene.environment=rt.texture;scene.environmentIntensity=.68;let nightRT=null;try{nightRT=createNightEnvironment(pmrem)}catch(e){console.warn('Night HDR environment fallback',e)}pmrem.dispose();env.dispose();
  const uniforms={top:{value:new THREE.Color('#4b92c8')},horizon:{value:new THREE.Color('#dfd9c6')},ground:{value:new THREE.Color('#9d977f')},sunColor:{value:new THREE.Color('#fff0bf')},sunDir:{value:new THREE.Vector3(-.50,.79,-.37).normalize()},cloud:{value:.20},clock:{value:0},night:{value:0}};
  const mat=new THREE.ShaderMaterial({uniforms,side:THREE.BackSide,depthWrite:false,fog:false,vertexShader:'varying vec3 vDir; void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); gl_Position.z=gl_Position.w*.9999;}',fragmentShader:`
  varying vec3 vDir; uniform vec3 top,horizon,ground,sunColor,sunDir; uniform float cloud,clock,night;
@@ -168,18 +169,18 @@ export function createAtmosphere(renderer,scene,sun,hemi){
   {label:'Sunset',top:'#526d9c',horizon:'#e2af78',fog:'#d2a791',sun:'#ffb56c',sunPower:2.1,hemi:.75,env:.45,exposure:1.08,dir:[-.86,.24,-.45],night:0},
   {label:'Night',top:'#070e24',horizon:'#293f54',fog:'#202d3b',sun:'#b1c8f4',sunPower:.33,hemi:.37,env:.24,exposure:1.14,dir:[.23,.74,-.63],night:1}
  ];
- let mode=0,raining=false;
+ let mode=0,weather=0;const weatherNames=['Clear','Mist','Rain'];let raining=false,misting=false;
  function apply(){
-  const c=conditions[mode];uniforms.top.value.set(raining?(mode===2?'#101b30':'#7e8c98'):c.top);uniforms.horizon.value.set(raining?(mode===2?'#253649':'#b3b9b7'):c.horizon);
+  const c=conditions[mode];raining=weather===2;misting=weather===1;scene.environment=mode===2&&nightRT?nightRT.texture:rt.texture;uniforms.top.value.set(raining?(mode===2?'#101b30':'#7e8c98'):c.top);uniforms.horizon.value.set(raining?(mode===2?'#253649':'#b3b9b7'):c.horizon);
   uniforms.sunDir.value.set(...c.dir).normalize();uniforms.sunColor.value.set(c.sun);uniforms.cloud.value=raining?.92:mode===0?.19:.29;uniforms.night.value=c.night;
-  scene.fog.color.set(raining?(mode===2?'#233344':'#adb4b2'):c.fog);scene.fog.density=raining?.0038:.00165;sun.color.set(c.sun);sun.intensity=c.sunPower*(raining?.30:1);
-  hemi.color.set(mode===2?0x96abd7:0xe1efff);hemi.groundColor.set(mode===2?0x38384c:0x9f9079);hemi.intensity=c.hemi;scene.environmentIntensity=c.env;renderer.toneMappingExposure=c.exposure;
+  scene.fog.color.set(raining?(mode===2?'#233344':'#adb4b2'):c.fog);scene.fog.density=raining?.0038:misting?.0105:.00165;if(misting)scene.fog.color.set(mode===2?'#263746':'#c3c4b8');sun.color.set(c.sun);sun.intensity=c.sunPower*(raining?.30:misting?.59:1);
+  hemi.color.set(mode===2?0x96abd7:0xe1efff);hemi.groundColor.set(mode===2?0x38384c:0x9f9079);hemi.intensity=c.hemi;scene.environmentIntensity=mode===2&&nightRT?1.08:c.env;renderer.toneMappingExposure=c.exposure;
  }
  const rainCount=1300,rainVerts=new Float32Array(rainCount*6),rainGeo=new THREE.BufferGeometry();rainGeo.setAttribute('position',new THREE.BufferAttribute(rainVerts,3));
  const rain=new THREE.LineSegments(rainGeo,new THREE.LineBasicMaterial({color:0xc6e1f3,transparent:true,opacity:.38,depthWrite:false}));rain.frustumCulled=false;rain.visible=false;scene.add(rain);
  for(let i=0;i<rainCount;i++){let j=i*6;rainVerts[j]=(Math.random()-.5)*76;rainVerts[j+1]=Math.random()*24;rainVerts[j+2]=(Math.random()-.5)*76;}
  apply();
- return {get mode(){return mode},get rain(){return raining},get isNight(){return mode===2},get label(){return conditions[mode].label},cycle(){mode=(mode+1)%3;apply();return conditions[mode].label},toggleRain(){raining=!raining;rain.visible=raining;apply();return raining},update(camera,x,z,dt,offset=1){
+ return {get mode(){return mode},get rain(){return raining},get mist(){return misting},get weatherLabel(){return weatherNames[weather]},get isNight(){return mode===2},get label(){return conditions[mode].label},cycle(){mode=(mode+1)%3;apply();return conditions[mode].label},toggleRain(){weather=(weather+1)%3;apply();rain.visible=raining;return raining},update(camera,x,z,dt,offset=1){
   sky.position.copy(camera.position);uniforms.clock.value+=dt;const d=uniforms.sunDir.value;sun.position.set(x+d.x*145,d.y*145,z+d.z*145);sun.target.position.set(x,0,z);sun.target.updateMatrixWorld();
   
   if(raining){rain.position.set(x,0,z);for(let i=0;i<rainCount;i++){let j=i*6;rainVerts[j]+=.9*dt;rainVerts[j+1]-=19*dt;if(rainVerts[j+1]<.3){rainVerts[j]=(Math.random()-.5)*76;rainVerts[j+1]=23+Math.random()*6;rainVerts[j+2]=(Math.random()-.5)*76;}
@@ -229,14 +230,20 @@ export function engineSound(){
 // Optional cinematic pass: mild bloom, anti-aliasing and filmic grading at full monitor resolution.
 export function createCinematicRenderer(renderer){
  const supported=!!renderer.extensions.has('EXT_color_buffer_float');
- let enabled=supported,target=null;
+ let enabled=supported,target=null,history=false;const oldMatrix=new THREE.Matrix4(),curr=new THREE.Matrix4(),inverse=new THREE.Matrix4(),oldPosition=new THREE.Vector3();
  const postScene=new THREE.Scene(),postCamera=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
- const uniform={frame:{value:null},pixel:{value:new THREE.Vector2(1/1280,1/720)},night:{value:0}};
+ const uniform={frame:{value:null},pixel:{value:new THREE.Vector2(1/1280,1/720)},night:{value:0},depth:{value:null},previousVP:{value:oldMatrix},inverseVP:{value:inverse},blur:{value:0}};
  const shader=new THREE.ShaderMaterial({uniforms:uniform,depthTest:false,depthWrite:false,vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:`
- varying vec2 vUv;uniform sampler2D frame;uniform vec2 pixel;uniform float night;
+ varying vec2 vUv;uniform sampler2D frame;uniform vec2 pixel;uniform float night,blur;uniform sampler2D depth;uniform mat4 inverseVP,previousVP;
  float lum(vec3 c){return dot(c,vec3(.299,.587,.114));}
  void main(){
  vec3 c=texture2D(frame,vUv).rgb;
+ if(blur>.0){float d=texture2D(depth,vUv).r;if(d<.99999){
+ vec4 wp=inverseVP*vec4(vUv*2.-1.,d*2.-1.,1.);wp/=wp.w;
+ vec4 prev=previousVP*wp;if(prev.w>0.){vec2 motion=(vUv-(prev.xy/prev.w*.5+.5))*blur;
+ motion=clamp(motion,vec2(-.009),vec2(.009));vec3 trail=vec3(0.);
+ for(int i=1;i<=3;i++)trail+=texture2D(frame,clamp(vUv-motion*float(i)/3.,0.,1.)).rgb;
+ c=mix(c,trail/3.,.38);}}}
  vec3 n=texture2D(frame,vUv+vec2(0.,pixel.y)).rgb,s=texture2D(frame,vUv-vec2(0.,pixel.y)).rgb,e=texture2D(frame,vUv+vec2(pixel.x,0.)).rgb,w=texture2D(frame,vUv-vec2(pixel.x,0.)).rgb;
  float edge=max(max(abs(lum(n)-lum(s)),abs(lum(e)-lum(w))),0.);
  c=mix(c,(c*2.+n+s+e+w)/6.,smoothstep(.15,.65,edge)*.24);
@@ -253,7 +260,7 @@ export function createCinematicRenderer(renderer){
  #include <colorspace_fragment>
  }`});
  postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),shader));
- function resize(){const size=renderer.getDrawingBufferSize(new THREE.Vector2());if(!target){target=new THREE.WebGLRenderTarget(size.x,size.y,{type:THREE.HalfFloatType,depthBuffer:true});uniform.frame.value=target.texture;}
- else target.setSize(size.x,size.y);uniform.pixel.value.set(1/size.x,1/size.y);}
- return{setEnabled(v){enabled=!!v&&supported;if(!enabled&&target){target.dispose();target=null;uniform.frame.value=null;}},render(scene,camera,night){if(!enabled){renderer.render(scene,camera);return;}const size=renderer.getDrawingBufferSize(new THREE.Vector2());if(!target||size.x!==target.width||size.y!==target.height)resize();uniform.night.value=night?1:0;renderer.setRenderTarget(target);renderer.render(scene,camera);renderer.setRenderTarget(null);renderer.render(postScene,postCamera);},supported};
+ function resize(){const size=renderer.getDrawingBufferSize(new THREE.Vector2());if(!target){target=new THREE.WebGLRenderTarget(size.x,size.y,{type:THREE.HalfFloatType,depthBuffer:true});uniform.frame.value=target.texture;target.depthTexture=new THREE.DepthTexture(size.x,size.y,THREE.UnsignedIntType);uniform.depth.value=target.depthTexture;history=false;}
+ else{target.setSize(size.x,size.y);history=false;}uniform.pixel.value.set(1/size.x,1/size.y);}
+ return{setEnabled(v){enabled=!!v&&supported;history=false;if(!enabled&&target){target.dispose();target=null;uniform.frame.value=null;}},render(scene,camera,night,allowBlur=false,dt=.032){if(!enabled){renderer.render(scene,camera);return;}const size=renderer.getDrawingBufferSize(new THREE.Vector2());if(!target||size.x!==target.width||size.y!==target.height)resize();camera.updateMatrixWorld();curr.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);inverse.copy(curr).invert();uniform.blur.value=history&&allowBlur&&dt<.12&&oldPosition.distanceTo(camera.position)<6?.26:0;uniform.night.value=night?1:0;renderer.setRenderTarget(target);renderer.render(scene,camera);renderer.setRenderTarget(null);renderer.render(postScene,postCamera);oldMatrix.copy(curr);oldPosition.copy(camera.position);history=true;},supported};
 }

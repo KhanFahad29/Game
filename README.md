@@ -37,7 +37,7 @@ Open http://localhost:8000 in a modern WebGL browser. On Windows, use `py` in pl
 | B | Toggle mapped place labels |
 | C | Change camera (chase, wide, driver cockpit, hood) |
 | T | Cycle day, sunset and night |
-| V | Toggle clear weather/rain |
+| V | Cycle clear, winter mist and rain |
 | L | Toggle headlights |
 | H | Horn |
 | U | Toggle engine sound |
@@ -73,3 +73,19 @@ Open the city map (M) for a rotatable, zoomable perspective map centered on the 
 The local GHSL 2018 average net building-height raster calibrates estimates for 83,674 footprints in 5,726 grid cells; 91 estimates have no usable raster value and one original tagged height is preserved. Individual heights, roof designs, and facades remain approximations, not scans. Copernicus GLO-30 provides a smoothed, 30-m-source-resolution digital surface model for the aerial explorer (not a surveyed ground model). Street driving retains a level navigation/collision plane and simulated airport connector for stability. No claim is made that every real building, place or road is captured.
 
 Reproducibility: `tools/prepare-geodata.py HEIGHT.tif DEM.tif dist/geodata.json` packages the clipped WGS84 rasters; `node tools/test-geodata.mjs` checks building identities, calibration counts and sample elevations. See DATA-LICENSE.md for original dataset links.
+
+## Night and wet-weather rendering
+
+Press T twice from daytime, V once for winter mist or again for rain, and P to select Cinematic graphics. The new rendering modules are intentionally independent of the geographic data and driving physics.
+
+| Module | Responsibility |
+| --- | --- |
+| `dist/environment-fx.js` | Linear floating-point procedural night environment, packed AO/roughness/metalness maps, derived tangent-space normals, emissive masks, soft shafts, GPU particles and bounded planar reflection |
+| `dist/world.js` | Geographic footprint extrusion, facade selection, heritage relief, sector streaming, stable randomized window emissivity and instanced props |
+| `dist/realism.js` | Exposure, night/environment switching, mist and rain, bloom and cinematic camera-motion blur |
+| `dist/game.js` | Graphics presets, nearby light pooling, weather input and render orchestration |
+| `tools/test-environment.mjs` | Material-channel, HDR radiance and wet-patch placement tests |
+
+The environment is an authored 32-bit floating-point sky (not a photographed HDRI); original sRGB facade colors drive approximate linear PBR maps. Night window masks are inferred from atlas colors rather than surveyed window geometry. The shader cones approximate participating-media scattering. Wet surfaces use environment reflections; one selected nearby landmark road puddle can additionally use a 384 × 256 mirrored render at approximately 7 Hz on hardware GPUs in Cinematic rain. No SSR or per-object velocity pass is implemented. The depth-reprojected blur is camera-only. Native Unreal Nanite, HISM, Niagara and World Partition require a separate engine project.
+
+Performance controls: the 3 × 3 sector neighborhood in Performance mode expands to 5 × 5 in Balanced/Cinematic (a retention margin avoids streaming churn). The camera far plane is 720 m or 1,550 m respectively. The directional shadow box is 130 × 130 m, with 1024² Balanced or 2048² Cinematic maps; shadows are disabled in Performance mode and on software GPUs. Three nearby streetlights and one player headlight provide bounded lighting, and the particle shader uses 90 or 280 points with a 54 m fade limit. These are configured budgets, not measured FPS or draw-call guarantees. For validation, run `node tools/test-environment.mjs`.
